@@ -1697,8 +1697,11 @@ function note(f,at,dur,vol,type){ const a=ac(); if(!a) return; const t=a.current
   o.type=type||'sine'; o.frequency.value=f; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
   o.connect(g); g.connect(a.destination); o.start(t); o.stop(t+dur+0.05); }
 const SCALE=[0,2,4,7,9,12,14,16,19,21,24,26];
-function ticks(n,start,gap){ const base=theme()==='night'?294:330; for(let i=0;i<n;i++) note(base*Math.pow(2,SCALE[Math.min(i,SCALE.length-1)]/12)*rnd(.99,1.01), start+i*gap, .14, .08); }
-function letterTick(){ note((theme()==='night'?220:262)*rnd(.97,1.03),0,.08,.06,'triangle'); vib(8); }
+function ticks(n,start,gap){ const base=theme()==='night'?294:330; for(let i=0;i<n;i++) note(base*Math.pow(2,SCALE[Math.min(i,SCALE.length-1)]/12)*rnd(.99,1.01), start+i*gap, .14, .13); }
+// r30 (Lance: "sound doesn't appear to work"): the tick was 220-262 Hz at a whisper, which a phone
+// speaker barely plays. Now about an octave higher and louder, still short and soft-edged.
+// The phone's silent switch still quiets it (Lance chose that over playing through silent mode).
+function letterTick(){ note((theme()==='night'?494:554)*rnd(.97,1.03),0,.09,.16,'triangle'); vib(8); }
 function bellWord(at){ const b=theme()==='night'?440:523; [[b,0,.9,.14],[b*1.335,.1,1.3,.12]].forEach(([f,t,d,v])=>{ note(f,at+t,d,v); note(f*2,at+t,d*.6,v*.2); }); }
 function bellFinish(at){ const b=theme()==='night'?294:330; [[b,0],[b*1.26,.14],[b*1.5,.28],[b*2,.44]].forEach(([f,t],i)=>{ note(f,at+t,i===3?2.2:1,.13); note(f*2,at+t,.7,.03); }); }
 function vib(p){ try{ if(navigator.vibrate) navigator.vibrate(p); }catch(e){} }
@@ -1836,7 +1839,7 @@ function renderCrosswordDock(p){
   XW.holdToken=(XW.holdToken||0)+1;   // any new render cancels a pending scroll-on
   skipLift(); if(_keyPop){ _keyPop.remove(); _keyPop=null; }
   const nm=getName(p), reduce=isReduced();
-  const coach=!done && !XW.typed;   // first move, taught by doing it: until the first letter goes in
+  const coach=!done && !XW.typed;   // first square stays ringed until the first letter goes in (r30: the "Tap letters to fill the gold squares." line is gone, Lance: "delete")
   const jt=XW.justTyped; XW.justTyped=null;
   const csOld=XW.cs||0;
   const W=Math.min(window.innerWidth,600)-16-4;
@@ -1862,7 +1865,7 @@ function renderCrosswordDock(p){
          <div class="xwd-finrow"><button class="xwd-link" id="savepic">Save the puzzle</button><button class="xwd-link" id="keep">All answers</button></div>
        </div>`
     : `${talk}
-       ${coach?'<div class="xwd-coach">Tap letters to fill the gold squares.</div>':'<div class="xwd-hintrow"><button class="xwd-link" id="xwhint">Show a letter</button></div>'}
+       <div class="xwd-hintrow"><button class="xwd-link" id="xwhint">Show a letter</button></div>
        <div class="xwd-clue"><button class="xwd-arrow" id="xwprev" aria-label="Previous clue">&lsaquo;</button>
          <div class="xwd-q" id="xwflip"><span class="xwd-tag">${aw.num} ${aw.dir==='A'?'Across':'Down'} &middot; ${aw.cells.length} letters</span>${esc((CROSSWORD_CLUES[aw.q.id]||aw.q.reveal||aw.q.label).replace(/\{n\}/g,nm))}</div>
          <button class="xwd-arrow" id="xwnext" aria-label="Next clue">&rsaquo;</button></div>
