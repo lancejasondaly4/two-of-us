@@ -345,13 +345,11 @@
   @keyframes tilewarm{0%{background:#fff} 35%{background:#FFE3A8; box-shadow:0 0 0 2px #F6C76E, 0 0 20px rgba(246,180,80,.75)} 100%{background:#FFF3DC}}
   body[data-theme=night] .xw-cell.fxw{animation:ignite .8s ease-out both, tileglow .9s ease-out both; z-index:3;}
   body[data-theme=day] .xw-cell.fxw{animation:warm .8s ease-out both, tilewarm .9s ease-out both; z-index:3;}
-  /* r34: a glow with no size change (the hop and the flip already move the square) + the shine band */
+  /* r34: a glow with no size change (the hop and the flip already move the square) */
   @keyframes glowtext{0%{text-shadow:none} 35%{color:#FFF7E2; text-shadow:0 0 6px #FFE0A0, 0 0 16px #FFB347} 100%{color:#FFD27A; text-shadow:0 0 6px rgba(255,190,90,.75), 0 0 14px rgba(255,170,60,.35)}}
   @keyframes warmtext{0%{text-shadow:none} 35%{color:#D9822B; text-shadow:0 0 10px rgba(255,190,90,.9)} 100%{color:#9A4F12; text-shadow:none}}
   body[data-theme=night] .xw-cell.fxg{animation:glowtext .9s ease-out both, tileglow .9s ease-out both; z-index:3;}
   body[data-theme=day] .xw-cell.fxg{animation:warmtext .9s ease-out both, tilewarm .9s ease-out both; z-index:3;}
-  .sheen{position:absolute; overflow:hidden; border-radius:6px; pointer-events:none;}
-  .sheen i{position:absolute; left:0; top:0; display:block;}
   @keyframes shrink{0%{transform:scale(var(--from))} 100%{transform:scale(1)}}
   @keyframes rise{0%{transform:translateY(16px); opacity:0} 100%{transform:none; opacity:1}}
   .xwd-big{font-family:var(--display); font-size:2.2rem; font-weight:600; line-height:1.05; text-align:center; animation:rise .7s cubic-bezier(.2,.8,.2,1) both;}
@@ -1773,10 +1771,38 @@ function liftLetters(pl,p){
   while(out[out.length-1]===' ') out.pop();
   return out.filter(x=>x!==' ').length===pl.cells.length ? out : [...pl.word];
 }
-function liftWord(pl,p,board){
+/* r34-35 (Lance: "it's just very repetitive", then "they each should still smoothly lift the
+   answers up into full view"): every solved word still rises into the big word, holds, and drops
+   back. What changes, at random and never the same twice in a row (the first word is always the
+   plain lift), is how the letters travel, how the squares take them back, and the sound:
+     lift  - letters glide up, land, and the squares light with a small puff; tick climb + bell
+     hop   - letters spring up one by one in a little arc; the squares hop as they land; two chimes
+     flip  - letters turn over as they rise and as they fall; the squares flip and come back lit; clacks + a warm chord
+     shine - letters glide up, then a glimmer runs along the big word with a bright run of notes
+     wave  - (r36, back from before r22) a ripple runs through the big word; the squares ripple as they
+             land (up for Across, sideways for Down) and gold sparkles scatter off the last one
+     (r36: a "picture" style that popped the answer's emoji above the word was tried and cut;
+      Lance: "no emojis")
+   r36: the styles come out of a shuffled bag, so every one plays before any repeats.
+   Every word's sound sits a step higher than the last as the puzzle fills. A tap skips it;
+   Reduce Motion keeps the still fade. Only the letters and squares move, never the whole screen. */
+const REVEALS=['lift','hop','flip','shine','wave'];
+function revealPitch(){ const t=XW.data.placed.length||1; return Math.pow(2,[0,2,4,5,7][Math.min(4,Math.floor(XW.solved.size/t*5))]/12); }
+function revealWord(pl,p,board){
+  let kind='lift';
+  if(XW.solved.size>1){
+    if(!XW.revBag||!XW.revBag.length){ const b=REVEALS.slice(); for(let i=b.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [b[i],b[j]]=[b[j],b[i]]; }
+      if(b[0]===XW.revLast) b.push(b.shift()); XW.revBag=b; }
+    kind=XW.revBag.shift(); }
+  if(XW.revForce) kind=XW.revForce;   // testing only
+  XW.revLast=kind;
+  return liftWord(pl,p,board,kind);
+}
+function liftWord(pl,p,board,kind){
+  kind=kind||'lift';
   const cells=pl.cells.map(([r,c])=>board.querySelector(`.xw-cell[data-r="${r}"][data-c="${c}"]`));
   if(cells.some(x=>!x)) return 0;
-  const lay=fxLayer(), th=theme(), reduce=isReduced();
+  const lay=fxLayer(), th=theme(), reduce=isReduced(), k=revealPitch(), base=(th==='night'?440:523)*k;
   const B=board.getBoundingClientRect(), ra=cells[0].getBoundingClientRect(), rb=cells[cells.length-1].getBoundingClientRect(), Ry=(ra.top+rb.bottom)/2;
   const letters=liftLetters(pl,p), n=pl.cells.length, gaps=letters.filter(x=>x===' ').length;
   const fs=Math.round(Math.max(24,Math.min(48,(innerWidth-56)/(n*0.8+gaps*0.42))));
@@ -1789,99 +1815,61 @@ function liftWord(pl,p,board){
   Object.assign(plate.style,{left:pleft+'px', top:(hb.top-fs*0.55)+'px', width:pw+'px', height:(hb.height+fs*1.1)+'px'});
   lay.insertBefore(plate,holder);
   const L=_lift={anims:[], timers:[], cleanup:()=>{ holder.remove(); plate.remove(); cells.forEach(el=>el.classList.remove('lifted')); }};
-  const k=revealPitch();
   if(reduce){ // still version for Reduce Motion: the word fades in big where it is, holds, fades out; nothing moves
     const fade=[{opacity:0},{opacity:1,offset:.15},{opacity:1,offset:.85},{opacity:0}];
     L.anims.push(holder.animate(fade,{duration:1500,fill:'both'}), plate.animate(fade,{duration:1500,fill:'both'}));
     bellWord(0.05,k); L.timers.push(setTimeout(()=>{ if(_lift===L) skipLift(); },1550)); return 1550; }
   const tileFs=parseFloat(getComputedStyle(cells[0]).fontSize)||16;
+  // Every transform lists the same steps (move, size, turn) so the browser blends them smoothly.
+  const T=(dx,dy,sc,turn)=>`translate(${dx}px, ${dy}px) scale(${sc}) rotateY(${turn||0}deg)`, HOME=T(0,0,1);
   const from=spans.map((sp,i)=>{ const a=sp.getBoundingClientRect(), t=cells[i].getBoundingClientRect();
-    return `translate(${(t.left+t.width/2)-(a.left+a.width/2)}px, ${(t.top+t.height/2)-(a.top+a.height/2)}px) scale(${(tileFs/fs).toFixed(3)})`; });
-  const up=0.42, st=0.025, hold=0.55, down=0.32, st2=0.02;
-  const holdAt=up+(n-1)*st, backAt=holdAt+hold;
+    return [(t.left+t.width/2)-(a.left+a.width/2), (t.top+t.height/2)-(a.top+a.height/2), +(tileFs/fs).toFixed(3)]; });
+  const P={lift:{up:.42,st:.025,hold:.55}, hop:{up:.48,st:.045,hold:.45}, flip:{up:.5,st:.035,hold:.5}, shine:{up:.42,st:.02,hold:.8}, wave:{up:.42,st:.025,hold:Math.max(.9,.6+(n-1)*.04)}}[kind];
+  const {up,st,hold}=P, down=0.32, st2=0.02, holdAt=up+(n-1)*st, backAt=holdAt+hold, land=(kind==='hop'||kind==='flip')?.4:kind==='wave'?.6:0;
   L.anims.push(plate.animate([{opacity:0},{opacity:1,offset:.15},{opacity:1,offset:.82},{opacity:0}],{duration:(backAt+0.2)*1000, delay:120, fill:'both', easing:'ease-in-out'}));
-  ticks(n,0,st,k); bellWord(holdAt-0.05,k);
+  // the sound of each style
+  if(kind==='lift'){ ticks(n,0,st,k); bellWord(holdAt-0.05,k); }
+  else if(kind==='hop'){ ticks(n,up*.6,st,k); note(base*1.5,holdAt,.9,.11); note(base*3,holdAt,.5,.02); note(base*2,holdAt+.13,1.3,.09); note(base*4,holdAt+.13,.6,.02); }
+  else if(kind==='flip'){ for(let i=0;i<n;i++) note(392*k*rnd(.96,1.04), i*st+up*.5, .07, .13, 'triangle');
+    [1,1.26,1.5].forEach((m,j)=>{ note(base*m*.75,holdAt-.05+j*.03,1.4,.07); note(base*m*1.5,holdAt-.05+j*.03,.6,.015); }); }
+  else if(kind==='wave'){ ticks(n,0,st,k); for(let i=0;i<n;i++) note(base*.5*Math.pow(2,SCALE[Math.min(i,SCALE.length-1)]/12), holdAt+.08+i*.04, .25, .09, 'triangle'); bellWord(holdAt+.1+n*.04,k); }
+  else { ticks(n,0,st,k); }
+  // shine: a glimmer runs along the big word while it holds
+  if(kind==='shine'){
+    const cs=getComputedStyle(spans[0]), c0=cs.color, s0=cs.textShadow==='none'?'0 0 0 rgba(0,0,0,0)':cs.textShadow;
+    const hot=th==='night'?{color:'#FFFFFF', textShadow:'0 0 8px #FFF3D0, 0 0 22px #FFC46B, 0 0 40px rgba(255,170,60,.8)'}:{color:'#E0902F', textShadow:'0 1px 0 #fff, 0 0 12px rgba(255,190,90,1), 0 0 26px rgba(255,170,60,.7)'};
+    const sw=.5, t0=holdAt+.08;
+    spans.forEach((sp,i)=>{ const t=t0+sw*i/Math.max(1,n-1)*.8, f=Math.pow(2,SCALE[Math.min(i,SCALE.length-1)]/12);
+      L.anims.push(sp.animate([{color:c0,textShadow:s0},Object.assign({offset:.4},hot),{color:c0,textShadow:s0}],{duration:420, delay:t*1000, easing:'ease-out'}));
+      note(base*f, t, .35, .06); note(base*2*f, t, .2, .012); });
+    note(base*2,t0+sw*.8+.12,1.5,.08);
+  }
+  const ax=pl.dir==='A'?'rotateY':'rotateX', pv='perspective(260px) ';
   spans.forEach((sp,i)=>{
-    L.anims.push(sp.animate([{transform:from[i]},{transform:'none'}],{duration:up*1000, delay:i*st*1000, easing:'cubic-bezier(.2,.9,.25,1.12)', fill:'both'}));
+    const [dx,dy,sc]=from[i];
+    const upK = kind==='hop' ? [{transform:T(dx,dy,sc)},{transform:T(0,-fs*0.45,1.08),offset:.6},{transform:HOME}]
+              : kind==='flip' ? [{transform:T(dx,dy,sc,-180)},{transform:HOME}]
+              : [{transform:T(dx,dy,sc)},{transform:HOME}];
+    L.anims.push(sp.animate(upK,{duration:up*1000, delay:i*st*1000, easing:kind==='hop'?'ease-in-out':'cubic-bezier(.2,.9,.25,1.12)', fill:'both'}));
     L.timers.push(setTimeout(()=>{ if(_lift===L) cells[i].classList.add('lifted'); }, i*st*1000+20));
-    const back=sp.animate([{transform:'none', opacity:1},{transform:from[i], opacity:1}],{duration:down*1000, delay:(backAt+i*st2)*1000, easing:'cubic-bezier(.55,0,.8,.4)', fill:'forwards'});
+    const back=sp.animate([{transform:HOME, opacity:1},{transform:T(dx,dy,sc,kind==='flip'?180:0), opacity:1}],{duration:down*1000, delay:(backAt+i*st2)*1000, easing:'cubic-bezier(.55,0,.8,.4)', fill:'forwards'});
     L.anims.push(back);
-    back.onfinish=()=>{ sp.style.opacity=0; if(_lift!==L) return; const el=cells[i]; el.classList.remove('lifted'); el.style.animationDelay='0s'; el.classList.add('fxw');
-      const r=el.getBoundingClientRect(); for(let j=0;j<2;j++) emit(th==='night'
+    back.onfinish=()=>{ sp.style.opacity=0; if(_lift!==L) return; const el=cells[i]; el.classList.remove('lifted'); el.style.animationDelay='0s';
+      const r=el.getBoundingClientRect(), puff=m=>{ for(let j=0;j<m;j++) emit(th==='night'
         ? {x:r.left+r.width/2,y:r.top+r.height/2,vx:rnd(-12,12),vy:rnd(-70,-30),wob:rnd(6,14),wf:rnd(2,4),ph:rnd(0,6),r:rnd(5,9),col:j?'#FFC46B':'#FFE7A8',life:rnd(1.6,2.4),fadeIn:.15,fadeAt:.45}
         : {soft:true,x:r.left+r.width/2,y:r.top+r.height/2,vx:rnd(-12,12),vy:rnd(-55,-25),wob:rnd(6,14),wf:rnd(2,4),ph:rnd(0,6),r:rnd(6,10),col:j?'#F6B54A':'#FFC98A',life:rnd(1.6,2.4),fadeIn:.15,fadeAt:.45}); };
+      if(kind==='hop'){ el.classList.add('fxg'); el.animate([{transform:'none'},{transform:'translateY(-30%) scale(1.12)',offset:.45},{transform:'none'}],{duration:380, easing:'ease-out'}); puff(1); }
+      else if(kind==='flip'){ el.animate([{transform:pv+ax+'(0deg)'},{transform:pv+ax+'(90deg)',offset:.5},{transform:pv+ax+'(0deg)'}],{duration:380, easing:'ease-in-out'});
+        setTimeout(()=>el.classList.add('fxg'),190); }
+      else if(kind==='wave'){ el.classList.add('fxg'); const dn=pl.dir==='D';
+        el.animate(dn?[{transform:'none'},{transform:'translateX(-28%) scale(1.06)',offset:.3},{transform:'none',offset:.58},{transform:'none'}]:[{transform:'none'},{transform:'translateY(-30%) scale(1.08)',offset:.3},{transform:'none',offset:.58},{transform:'none'}],{duration:500, easing:'ease-in-out'});
+        if(i===n-1) addSparkles(el); }
+      else { el.classList.add('fxw'); puff(kind==='shine'?1:2); } };
   });
-  const total=(backAt+n*st2+down+0.15)*1000;
+  // wave: a ripple runs through the big word while it holds (made after the rise so it plays on top of it)
+  if(kind==='wave') spans.forEach((sp,i)=>L.anims.push(sp.animate([{transform:T(0,0,1)},{transform:T(0,-fs*0.32,1.1),offset:.4},{transform:T(0,0,1)}],{duration:460, delay:(holdAt+.08+i*.04)*1000, easing:'ease-in-out'})));
+  const total=(backAt+n*st2+down+0.15+land)*1000;
   L.timers.push(setTimeout(()=>{ if(_lift===L){ _lift=null; holder.remove(); plate.remove(); } }, total));
-  return total;
-}
-/* r34 (Lance: "it's just very repetitive"): four ways a solved word shows itself, taking turns
-   at random, never the same one twice in a row. The first word always lifts, so the big readable
-   word is seen once.
-     lift  - the letters rise into the big word and drop back (above)
-     hop   - the squares hop one after another and light as they land; notes climb, then two chimes
-     flip  - each square turns over like a card and comes back lit; soft clacks, then a warm chord
-     shine - one band of light passes along the word, lighting each square as it goes; a bright run of notes
-   Every word's sound sits a step higher than the last as the puzzle fills. A tap skips any of them;
-   Reduce Motion keeps the still fade. Each runs on the squares themselves, never the whole screen. */
-const REVEALS=['lift','hop','flip','shine'];
-function revealPitch(){ const t=XW.data.placed.length||1; return Math.pow(2,[0,2,4,5,7][Math.min(4,Math.floor(XW.solved.size/t*5))]/12); }
-function revealWord(pl,p,board){
-  if(isReduced()) return liftWord(pl,p,board);
-  let kind='lift';
-  if(XW.solved.size>1){ const pool=REVEALS.filter(x=>x!==XW.revLast); kind=pool[Math.floor(Math.random()*pool.length)]; }
-  if(XW.revForce) kind=XW.revForce;   // testing only
-  XW.revLast=kind;
-  return kind==='lift' ? liftWord(pl,p,board) : tileReveal(kind,pl,board);
-}
-function tileReveal(kind,pl,board){
-  const cells=pl.cells.map(([r,c])=>board.querySelector(`.xw-cell[data-r="${r}"][data-c="${c}"]`));
-  if(cells.some(x=>!x)) return 0;
-  const th=theme(), n=cells.length, k=revealPitch(), base=(th==='night'?440:523)*k, across=pl.dir==='A';
-  // Squares already lit by another solved word stay lit; the rest wait, unlit, for their moment.
-  const keep=new Set(); XW.data.placed.forEach((q,idx)=>{ if(q!==pl&&XW.solved.has(idx)) q.cells.forEach(([r,c])=>keep.add(xwKey(r,c))); });
-  cells.forEach((el,i)=>{ if(!keep.has(xwKey(pl.cells[i][0],pl.cells[i][1]))) el.classList.remove('xwd-solved'); });
-  const L=_lift={anims:[], timers:[], band:null, cleanup:()=>{ cells.forEach(el=>el.classList.add('xwd-solved')); if(L.band) L.band.remove(); }};
-  const at=(sec,fn)=>L.timers.push(setTimeout(()=>{ if(_lift===L) fn(); }, sec*1000));
-  const light=(i,flat)=>{ const el=cells[i]; el.style.animationDelay='0s'; el.classList.add('xwd-solved', flat?'fxg':'fxw'); };
-  const spark=(i,m)=>{ const r=cells[i].getBoundingClientRect(); for(let j=0;j<m;j++) emit(th==='night'
-    ? {x:r.left+r.width/2,y:r.top+r.height/2,vx:rnd(-14,14),vy:rnd(-70,-30),wob:rnd(6,14),wf:rnd(2,4),ph:rnd(0,6),r:rnd(5,9),col:j%2?'#FFC46B':'#FFE7A8',life:rnd(1.4,2.2),fadeIn:.15,fadeAt:.45}
-    : {soft:true,x:r.left+r.width/2,y:r.top+r.height/2,vx:rnd(-14,14),vy:rnd(-55,-25),wob:rnd(6,14),wf:rnd(2,4),ph:rnd(0,6),r:rnd(6,10),col:j%2?'#F6B54A':'#FFC98A',life:rnd(1.4,2.2),fadeIn:.15,fadeAt:.45}); };
-  let total;
-  if(kind==='hop'){
-    const st=.07, d=.4, up='translateY(-30%) scale(1.12)';
-    cells.forEach((el,i)=>{ L.anims.push(el.animate([{transform:'none'},{transform:up,offset:.45},{transform:'none'}],{duration:d*1000, delay:i*st*1000, easing:'ease-out'}));
-      at(i*st+d*.45, ()=>{ light(i,true); spark(i,1); }); });
-    ticks(n,d*.45-.02,st,k);
-    const end=(n-1)*st+d; note(base*1.5,end,.9,.11); note(base*3,end,.5,.02); note(base*2,end+.13,1.3,.09); note(base*4,end+.13,.6,.02);
-    total=(end+.75)*1000;
-  } else if(kind==='flip'){
-    const st=.08, d=.44, ax=across?'rotateY':'rotateX', pv='perspective(260px) ';
-    cells.forEach((el,i)=>{ L.anims.push(el.animate([{transform:pv+ax+'(0deg)'},{transform:pv+ax+'(90deg)',offset:.5},{transform:pv+ax+'(0deg)'}],{duration:d*1000, delay:i*st*1000, easing:'ease-in-out'}));
-      at(i*st+d*.5, ()=>light(i,true));
-      note(392*k*rnd(.96,1.04), i*st+d*.5, .07, .13, 'triangle'); });
-    const end=(n-1)*st+d; [1,1.26,1.5].forEach((m,j)=>{ note(base*m*.75,end+j*.03,1.4,.07); note(base*m*1.5,end+j*.03,.6,.015); });
-    total=(end+.8)*1000;
-  } else {   // shine
-    const ra=cells[0].getBoundingClientRect(), rb=cells[n-1].getBoundingClientRect();
-    const w=rb.right-ra.left, h=rb.bottom-ra.top, len=across?w:h, bw=Math.max(ra.width*1.8,44);
-    const wrap=document.createElement('div'); wrap.className='sheen';
-    Object.assign(wrap.style,{left:ra.left+'px', top:ra.top+'px', width:w+'px', height:h+'px'});
-    const band=document.createElement('i'), col=th==='night'?'rgba(255,232,180,.75)':'rgba(246,184,90,.6)';
-    Object.assign(band.style, across
-      ? {width:bw+'px', height:'100%', background:`linear-gradient(90deg, transparent, ${col}, transparent)`}
-      : {height:bw+'px', width:'100%', background:`linear-gradient(180deg, transparent, ${col}, transparent)`});
-    wrap.appendChild(band); fxLayer().appendChild(wrap); L.band=wrap;
-    const dur=.3+n*.05, mv=v=>across?`translateX(${v}px)`:`translateY(${v}px)`;
-    L.anims.push(band.animate([{transform:mv(-bw)},{transform:mv(len)}],{duration:dur*1000, easing:'linear', fill:'both'}));
-    cells.forEach((el,i)=>{ const t=dur*(((i+.5)/n)*len+bw/2)/(len+bw), f=Math.pow(2,SCALE[Math.min(i,SCALE.length-1)]/12);
-      at(t, ()=>light(i,false));
-      note(base*f, t, .35, .06); note(base*2*f, t, .2, .012); });
-    at(dur, ()=>{ spark(n-1,3); wrap.remove(); });
-    note(base*2,dur+.08,1.5,.08);
-    total=(dur+.9)*1000;
-  }
-  at(total/1000, ()=>{ _lift=null; if(L.band) L.band.remove(); });
   return total;
 }
 // Any tap anywhere skips a running lift (the screen catches up at once).
