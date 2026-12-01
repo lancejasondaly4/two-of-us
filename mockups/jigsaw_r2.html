@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Jigsaw mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Atkinson+Hyperlegible:wght@400;700&family=Caveat:wght@600&display=swap" rel="stylesheet">
+<style>
+  :root{ --ink:#241F3E; --muted:#6B6580; --amber:#E9A445; --accent:#A8591A; --card:#FFFFFF; --line:#EADFCB;
+    --display:"Fraunces", Georgia, serif; --body:"Atkinson Hyperlegible", system-ui, sans-serif; }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; height:100%;}
+  body{font-family:var(--body); color:var(--ink); background:radial-gradient(120% 50% at 50% -5%, #FFE9C4 0, rgba(255,233,196,0) 70%), linear-gradient(180deg,#FCF7EE 0%,#F8F0E2 60%,#F4E9D8 100%);
+    overscroll-behavior:none; touch-action:manipulation; user-select:none; -webkit-user-select:none;}
+  .wrap{max-width:420px; margin:0 auto; padding:10px 14px 24px; min-height:100%; display:flex; flex-direction:column;}
+  .tabs{display:flex; gap:4px; padding:4px; background:rgba(168,89,26,.08); border-radius:99px; margin:2px 0 12px;}
+  .tabs button{flex:1; border:0; background:transparent; font:600 1rem var(--body); color:var(--muted); padding:10px 0; border-radius:99px; cursor:pointer;}
+  .tabs button.on{background:#fff; color:var(--ink); box-shadow:0 1px 3px rgba(120,80,30,.15);}
+  .q{font-family:var(--display); font-weight:600; font-size:1.45rem; line-height:1.15; text-align:center; margin:2px 6px 4px;}
+  .how{color:var(--muted); text-align:center; font-size:1rem; line-height:1.35; margin:0 8px 12px; min-height:2.7em;}
+  .stage{position:relative; flex:1;}
+  .stat{display:flex; justify-content:center; align-items:center; gap:10px; font-size:1rem; color:var(--muted); margin-top:10px; min-height:44px;}
+  .btn{border:0; border-radius:99px; font:700 1.05rem var(--body); padding:13px 22px; cursor:pointer;}
+  .btn-amber{background:var(--amber); color:#241F3E; box-shadow:0 4px 14px rgba(233,164,69,.35);}
+  .btn-plain{background:transparent; color:var(--accent); text-decoration:underline; text-underline-offset:3px; padding:10px 14px;}
+
+  /* the ending, the same for all three */
+  .end{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; z-index:50;
+    background:rgba(252,247,238,.94); border-radius:18px; animation:fadein .5s ease both;}
+  .end .who{color:var(--muted); font-size:1.05rem;}
+  .end .ans{font-family:var(--display); font-weight:600; font-size:2.5rem; line-height:1.08; margin:6px 16px 10px; animation:rise .7s .1s cubic-bezier(.2,.8,.2,1) both;}
+  .end .score{color:var(--muted); font-size:1rem; margin-bottom:18px;}
+  .end .note{font-size:.9rem; color:var(--muted); margin-top:6px; min-height:1.2em;}
+  @keyframes fadein{from{opacity:0} to{opacity:1}}
+  @keyframes rise{from{opacity:0; transform:translateY(14px)} to{opacity:1; transform:none}}
+
+  /* JIGSAW */
+  .jz{position:relative; width:100%; touch-action:none;}
+  .jz-board{position:absolute; left:0; top:0; border-radius:6px; background:rgba(168,89,26,.06); outline:2px dashed rgba(168,89,26,.25); outline-offset:3px;}
+  .jz-board.done{outline-color:transparent; box-shadow:0 0 0 3px rgba(233,164,69,.55), 0 10px 30px rgba(170,110,40,.28); transition:box-shadow .6s;}
+  .jz-tray{position:absolute; left:0; right:0; border-radius:14px; background:rgba(168,89,26,.05);}
+  .jz-pc{position:absolute; left:0; top:0; cursor:grab; filter:drop-shadow(0 3px 5px rgba(90,50,10,.28)); will-change:transform; touch-action:none;}
+  .jz-pc.set{filter:none; cursor:default; pointer-events:none;}
+  .jz-pc.drag{filter:drop-shadow(0 10px 14px rgba(90,50,10,.32)); cursor:grabbing;}
+
+  .card-note{font-family:"Caveat", cursive; font-size:2.6rem;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="q">What was Ruth's first job?</div>
+  <div class="how" id="how"></div>
+  <div class="stage" id="stage"></div>
+  <div class="stat" id="stat"></div>
+</div>
+<script>
+/* Jigsaw mockup, round 2 (2026-12-01). Lance picked the jigsaw from the three in round 1
+   (app/archive/reveal_games_r1.html) and asked for pieces "twice as small": 6 x 6 = 36 pieces
+   instead of 3 x 3. The answer is shown exactly as written. Sample: Ruth, "Blueberry raker". */
+const ANSWER="Blueberry raker", WHO="Ruth";
+const $=s=>document.querySelector(s), stage=$('#stage'), how=$('#how'), stat=$('#stat');
+let ctxAudio=null;
+function tone(f,d,v,type){ try{ ctxAudio=ctxAudio||new (window.AudioContext||window.webkitAudioContext)(); if(ctxAudio.state==='suspended') ctxAudio.resume();
+  const a=ctxAudio, t=a.currentTime+.01, o=a.createOscillator(), g=a.createGain(); o.type=type||'sine'; o.frequency.value=f;
+  g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(v||.12,t+.01); g.gain.exponentialRampToValueAtTime(.0001,t+(d||.2)); o.connect(g); g.connect(a.destination); o.start(t); o.stop(t+(d||.2)+.05); }catch(e){} }
+function chime(){ [523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,1.2,.1),i*110)); }
+
+function ending(score,top){
+  const e=document.createElement('div'); e.className='end'; if(top!=null){ e.style.top=top+'px'; e.style.background='transparent'; }
+  e.innerHTML=`<div class="who">${WHO} wrote</div><div class="ans">${ANSWER}</div><div class="score">${score}</div>
+    <button class="btn btn-amber" id="sendback">Send one back</button><button class="btn btn-plain" id="again">Play again</button><div class="note" id="note"></div>`;
+  stage.appendChild(e); chime();
+  e.querySelector('#again').onclick=()=>show();
+  e.querySelector('#sendback').onclick=()=>{ e.querySelector('#note').textContent='Not in the mockup yet. This would ask you a question to send back.'; };
+}
+
+/* ---------------- JIGSAW ---------------- */
+function jigsaw(){
+  how.textContent='Drag the pieces onto the board to put Ruth\'s answer together.';
+  const W=Math.min(stage.clientWidth, 380), C=6, R=6, bw=Math.floor(W*0.94/C)*C, bh=Math.round(bw*0.78/R)*R, pw=bw/C, ph=bh/R;
+  const tab=Math.round(Math.min(pw,ph)*0.24), m=tab+2, trayTop=bh+22, trayH=Math.max(290, Math.round(R*(ph+2*m)*0.74));
+  const jz=document.createElement('div'); jz.className='jz'; jz.style.height=(trayTop+trayH)+'px'; stage.appendChild(jz);
+  const bx=Math.round((stage.clientWidth-bw)/2);
+  const board=document.createElement('div'); board.className='jz-board'; Object.assign(board.style,{left:bx+'px',top:'0px',width:bw+'px',height:bh+'px'}); jz.appendChild(board);
+  const tray=document.createElement('div'); tray.className='jz-tray'; Object.assign(tray.style,{top:trayTop+'px',height:trayH+'px'}); jz.appendChild(tray);
+  // the picture: Ruth's answer on a note card, in handwriting
+  const dpr=Math.min(2,devicePixelRatio||1), full=document.createElement('canvas'); full.width=bw*dpr; full.height=bh*dpr; const f=full.getContext('2d'); f.scale(dpr,dpr);
+  const gr=f.createLinearGradient(0,0,0,bh); gr.addColorStop(0,'#FFFDF6'); gr.addColorStop(1,'#F5E8D0'); f.fillStyle=gr; f.fillRect(0,0,bw,bh);
+  f.strokeStyle='rgba(120,150,190,.22)'; f.lineWidth=1; for(let y=bh*0.30;y<bh;y+=bh*0.115){ f.beginPath(); f.moveTo(0,y); f.lineTo(bw,y); f.stroke(); }
+  f.strokeStyle='rgba(214,90,80,.35)'; f.beginPath(); f.moveTo(bw*0.12,0); f.lineTo(bw*0.12,bh); f.stroke();
+  f.fillStyle='#6B6580'; f.font=`700 ${Math.round(bh*0.07)}px "Atkinson Hyperlegible"`; f.fillText("Ruth's first job", bw*0.17, bh*0.17);
+  f.fillStyle='#2A2457'; f.textAlign='center'; f.font=`600 ${Math.round(bh*0.27)}px Caveat`;
+  const words=ANSWER.split(' '); f.fillText(words[0], bw*0.56, bh*0.56); f.fillText(words.slice(1).join(' '), bw*0.56, bh*0.85);
+  // which way each inside edge's knob points
+  const Hs=[...Array(R-1)].map(()=>[...Array(C)].map(()=>Math.random()<.5?1:-1)), Vs=[...Array(R)].map(()=>[...Array(C-1)].map(()=>Math.random()<.5?1:-1));
+  function edge(g,x0,y0,x1,y1,s){ const L=Math.hypot(x1-x0,y1-y0), dx=(x1-x0)/L, dy=(y1-y0)/L, nx=dy, ny=-dx;
+    const P=(u,v)=>[x0+dx*u*L+nx*v*tab*s, y0+dy*u*L+ny*v*tab*s];
+    if(!s){ g.lineTo(x1,y1); return; }
+    g.lineTo(...P(.36,0)); g.bezierCurveTo(...P(.44,0), ...P(.30,1), ...P(.5,1)); g.bezierCurveTo(...P(.70,1), ...P(.56,0), ...P(.64,0)); g.lineTo(x1,y1); }
+  let placed=0, z=10, moves=0; const pcs=[];
+  // spread the pieces over the tray in loose rows, in a shuffled order
+  const slots=[...Array(R*C).keys()].sort(()=>Math.random()-.5), sw=stage.clientWidth/C, sh=(trayH-16)/R;
+  for(let r=0;r<R;r++) for(let c=0;c<C;c++){
+    const cv=document.createElement('canvas'), cw=pw+2*m, ch=ph+2*m; cv.width=cw*dpr; cv.height=ch*dpr; cv.style.width=cw+'px'; cv.style.height=ch+'px'; cv.className='jz-pc';
+    const g=cv.getContext('2d'); g.scale(dpr,dpr); g.translate(m,m);
+    const top=r?-Hs[r-1][c]:0, bot=r<R-1?Hs[r][c]:0, lef=c?-Vs[r][c-1]:0, rig=c<C-1?Vs[r][c]:0;
+    g.beginPath(); g.moveTo(0,0); edge(g,0,0,pw,0,top); edge(g,pw,0,pw,ph,rig); edge(g,pw,ph,0,ph,bot); edge(g,0,ph,0,0,lef); g.closePath();
+    g.save(); g.clip(); g.drawImage(full, -c*pw-m*0, -r*ph, bw, bh); g.restore();
+    g.strokeStyle='rgba(90,50,10,.28)'; g.lineWidth=1.2; g.stroke();
+    const tx=bx+c*pw-m, ty=r*ph-m;
+    const sl=slots[r*C+c], sx=Math.round(Math.max(0,Math.min(stage.clientWidth-cw,(sl%C)*sw+(sw-cw)/2+(Math.random()-.5)*14))), sy=Math.round(Math.max(trayTop+4,Math.min(trayTop+trayH-ch-4, trayTop+8+Math.floor(sl/C)*sh+(sh-ch)/2+(Math.random()-.5)*10)));
+    const P={el:cv, tx, ty, x:sx, y:sy, set:false}; pcs.push(P); jz.appendChild(cv); cv.style.transform=`translate(${sx}px,${sy}px)`; cv.style.zIndex=z++;
+    cv.onpointerdown=e=>{ if(P.set) return; try{ cv.setPointerCapture(e.pointerId); }catch(_){} cv.classList.add('drag'); cv.style.zIndex=z++; const ox=e.clientX-P.x, oy=e.clientY-P.y; tone(330,.05,.05,'triangle');
+      cv.onpointermove=ev=>{ P.x=ev.clientX-ox; P.y=ev.clientY-oy; cv.style.transform=`translate(${P.x}px,${P.y}px)`; };
+      cv.onpointerup=cv.onpointercancel=()=>{ cv.onpointermove=null; cv.classList.remove('drag'); moves++;
+        if(Math.hypot(P.x-P.tx,P.y-P.ty)<Math.max(22,pw*0.22)){ P.set=true; P.x=P.tx; P.y=P.ty; cv.style.transition='transform .15s ease-out'; cv.style.transform=`translate(${P.x}px,${P.y}px)`; cv.classList.add('set'); cv.style.zIndex=2;
+          placed++; tone(523*Math.pow(2,[0,2,4,7,9,12,14,16,19,21][(placed-1)%10]/12),.3,.08); stat.textContent=`${placed} of ${R*C} pieces in place`;
+          if(placed===R*C){ board.classList.add('done'); setTimeout(()=>{ tray.style.opacity=0; tray.style.transition='opacity .4s'; ending(`You put it together in ${moves} moves.`, trayTop); },1100); } } }; };
+  }
+  stat.textContent=`0 of ${R*C} pieces in place`;
+}
+
+let cur='jig';
+function show(){ stage.innerHTML=''; stat.innerHTML=''; jigsaw(); }
+document.fonts.load('600 40px Caveat').then(()=>document.fonts.load('700 14px "Atkinson Hyperlegible"')).finally(()=>show());
+</script>
+</body>
+</html>
