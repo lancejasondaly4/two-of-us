@@ -614,6 +614,25 @@ function paintSpell(el){ const text=el.textContent, off=caretOffset(el); let htm
 let S={screen:'home', people:{}, iv:null, qi:0, si:0, pack:null, qlist:[], slist:[], game:null, link:null,
        outConsent:true, myAgree:false};
 const app=document.getElementById('app');
+const freshState=()=>({screen:'home', people:{}, iv:null, qi:0, si:0, pack:null, qlist:[], slist:[], game:null, link:null,
+       outConsent:true, myAgree:false});
+/* TRY A SAMPLE (r26). A made-up grandmother, Ruth, so anyone can play the games without
+   a second person: a new user curious what they'd be sending, Lance testing alone, and
+   the App Store reviewer, who has nobody to send them a link. Nothing goes anywhere.
+   In sample mode there is no "Make one for Ruth" (she isn't real) and no keepsake;
+   both become "Make your own", a fresh start. */
+const SAMPLE={n:'Ruth', a:{job:'Paper route', season:'Autumn', flavor:'Butter pecan', pet:'Biscuit', car:'Studebaker',
+  music:'Big band', hobby:'Quilting', school:'Geography', holiday:'Fourth of July', dance:'Jitterbug', nickname:'Peanut',
+  game:'Kick the can', food:'Pot roast', hometown:'Dubuque', chore:'Laundry'},
+  s:{rel_family1:'The winter my father drove six hours through a blizzard to get us home for Christmas.',
+     rel_family2:"What's something you've always wanted to try?"}};
+function startSample(){
+  S=freshState(); resetGames(); S.sample=true;
+  S.people['them']={name:SAMPLE.n, answers:{...SAMPLE.a}, stories:{...SAMPLE.s}, consent:false, circle:null, callsMe:null};
+  go('received');
+}
+// Leave the sample (or anything else) and make your own puzzle from scratch.
+function makeYourOwn(){ location.hash=''; S=freshState(); resetGames(); go('remote_start'); }
 const getName=id=>(S.people[id]&&S.people[id].name)||'A friend';
 // The name as typed, for refilling a field when someone comes back to it (blank if it was the default).
 const typedName=(id,dflt)=>{ const n=S.people[id]&&S.people[id].name; return n&&n!==dflt?n:''; };
@@ -629,11 +648,19 @@ const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;',
    The game menus are HUBS: arriving at one resets the trail, so Back from a
    menu never walks you back into a half-played game. */
 const HUB_PARENT = { home:null, themmenu:'received' };
+// The trail a hub keeps behind it. A sample game started from home keeps home in it,
+// so Back can always get out of the sample (a real link has no home behind it).
+function hubTrail(hub){
+  const p=HUB_PARENT[hub]; if(!p) return [];
+  const t=[{...snap(), screen:p}];
+  if(S.sample && p==='received') t.unshift({...snap(), screen:'home'});
+  return t;
+}
 function snap(){ return {screen:S.screen, qi:S.qi, si:S.si, iv:S.iv, qlist:S.qlist, slist:S.slist}; }
 function pushNav(){ try{ history.pushState({tou:1}, ''); }catch(e){} }
 function go(s){
   if(!S.hist) S.hist=[];
-  if(s in HUB_PARENT) S.hist = HUB_PARENT[s] ? [{...snap(), screen:HUB_PARENT[s]}] : [];
+  if(s in HUB_PARENT) S.hist = hubTrail(s);
   else S.hist.push(snap());
   // Drop focus first: a phone keyboard still open from the last field can leave the
   // new screen scrolled down, with the Back button hidden off the top.
@@ -652,7 +679,7 @@ function goBack(){
   // From inside any game, back always means the game menu (same as "Back to games").
   if(isGameScreen()){
     const hub = 'themmenu';
-    S.hist = HUB_PARENT[hub] ? [{...snap(), screen:HUB_PARENT[hub]}] : [];
+    S.hist = hubTrail(hub);
     S.screen=hub; render(); window.scrollTo(0,0); return;
   }
   if(S.screen==='interview' && S.qi>0){ S.qi--; render(); return; }
@@ -837,7 +864,7 @@ const ROUTES = {
 GAMES.forEach(g=>{ ROUTES[g.id]=g.render; });
 // Setup and in-between screens get a top-left Back. Games keep their own
 // "Back to games"; the questions and stories have "Go back" beside Next.
-const BACK_SCREENS = new Set(['remote_start','whoto','tierpick','review',
+const BACK_SCREENS = new Set(['received','remote_start','whoto','tierpick','review',
   'link','themmenu','reply_intro','done']);
 
 /* ===================== NIGHT and DAY (r22) =====================
@@ -887,6 +914,8 @@ function scrHome(){
     if(incoming.o){ S.people['me']={name:incoming.o.n||'Me', answers:incoming.o.a||{}, stories:incoming.o.s||{}}; } // my own data echoed back to me
     return scrReceived();
   }
+  // Back on the home screen means the sample (if any) is over.
+  if(S.sample){ S=Object.assign(freshState(),{hist:S.hist}); resetGames(); }
   // r23 (Lance: "too much to read"): the bare minimum of direction on every setup screen.
   // r24: the play-together-on-one-phone mode is gone, code and all (Lance: "i doubt that's how the
   // game will ever be played"). The app is only ever: make one and send it, or receive one.
@@ -896,8 +925,10 @@ function scrHome(){
       <p class="lead" style="max-width:460px;margin:12px auto 0">Answer some questions about yourself. Send them to someone as a crossword.</p></div>
     <div class="choices">
       <button class="btn-teal game-btn" id="remote"><span class="game-name">Start</span></button>
+      <button class="btn-ghost" id="sample">Try a sample</button>
     </div>`;
   document.getElementById('remote').onclick=()=>go('remote_start');
+  document.getElementById('sample').onclick=startSample;
 }
 
 function scrTierPick(){
@@ -1093,7 +1124,7 @@ function scrReceived(){
   // inverted category ("From your grandchild"), and it needs no taxonomy. Older links
   // with no name, and local play, fall back.
   const callsMe=S.people['them']&&S.people['them'].callsMe;
-  const pillText=callsMe?`For ${esc(callsMe)}`:'For you';
+  const pillText=S.sample?'Sample':callsMe?`For ${esc(callsMe)}`:'For you';
   // r22 (design research): the first screen says who made this and offers ONE big Start,
   // which goes straight into the crossword (the discovery game). The menu is one tap away.
   const xw=GAMES.find(g=>g.id==='crossword'), n=answeredCount('them');
@@ -1132,10 +1163,10 @@ function scrThemMenu(){
       <h2>${esc(them)}</h2></div>
     <div class="modecard"><div class="stack">${gameButtons('them','teal')}</div></div>
     <div class="stack" style="margin-top:20px">
-      <button class="btn-amber" id="reply">Make one for ${esc(them)}</button>
+      <button class="btn-amber" id="reply">${S.sample?'Make your own':`Make one for ${esc(them)}`}</button>
       <button class="btn-ghost" id="done">All answers</button></div>`;
   wireGames();
-  document.getElementById('reply').onclick=()=>go('reply_intro');
+  document.getElementById('reply').onclick=()=>S.sample?makeYourOwn():go('reply_intro');
   document.getElementById('done').onclick=()=>go('done');
 }
 
@@ -1962,7 +1993,9 @@ function scrDone(){
 
   const slots=presentSlots();
   let controls;
-  if(slots.length<2){
+  if(S.sample){
+    controls=`<button class="btn-amber" id="ownk">Make your own</button>`;
+  } else if(slots.length<2){
     controls=`<p class="hint center" style="margin:0">You can save a copy once they send one back.</p>`;
   } else if(S.people['them']&&S.people['them'].consent){
     controls=`
@@ -1977,9 +2010,11 @@ function scrDone(){
     <div class="center" style="margin:10px 0 6px">
       <h1 style="margin-top:8px">All answers</h1></div>
     ${block('them','amber')}${block('me','teal')}
-    <div class="card stack" style="margin-top:22px"><h3 class="center">Save a copy</h3>${controls}</div>
+    ${S.sample?`<div class="stack" style="margin-top:22px">${controls}</div>`
+      :`<div class="card stack" style="margin-top:22px"><h3 class="center">Save a copy</h3>${controls}</div>`}
     <div style="margin-top:20px"><button class="btn-ghost" id="restart">Start over</button></div>`;
 
+  if(document.getElementById('ownk')) document.getElementById('ownk').onclick=makeYourOwn;
   if(document.getElementById('am')) document.getElementById('am').onchange=e=>{S.myAgree=e.target.checked;renderExport();};
   renderExport();
   document.getElementById('restart').onclick=()=>{location.hash='';S={screen:'home',people:{},iv:null,qi:0,si:0,pack:null,qlist:[],slist:[],game:null,link:null,outConsent:true,myAgree:false};resetGames();go('home');};
