@@ -70,6 +70,13 @@
   .dot{width:11px; height:11px; border-radius:50%; background:var(--line);} .dot.on{background:var(--teal);}
   .steps{display:grid; gap:14px;} .step{display:flex; gap:16px; align-items:flex-start;}
   .step .n{font-family:var(--display); font-size:1.5rem; color:var(--amber); min-width:34px;}
+  /* quiz answers say right or wrong themselves (r29); the mark is there too, not just the color */
+  .quizcard{gap:12px;} .quizcard h2{margin:0;}
+  button.qopt:disabled{opacity:1; cursor:default;}
+  button.qopt.right{background:#2F7D57; border-color:#2F7D57; color:#fff;}
+  button.qopt.wrong{background:#B4462F; border-color:#B4462F; color:#fff;}
+  button.qopt.right::before{content:"✓  ";} button.qopt.wrong::before{content:"✗  ";}
+  button.qopt.dim{opacity:.4;}
   .reveal{border:2px solid var(--amber); background:var(--amber-soft); border-radius:18px; padding:22px 24px;}
   .reveal .label{font-size:1rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--amber);}
   .reveal .ans{font-family:var(--display); font-size:1.9rem; margin:4px 0 10px;}
@@ -1259,41 +1266,56 @@ function showReveal(p,q,a,total,found){
 let QZ=null;
 function scrQuiz(){
   const p=S.game.target;
-  if(!QZ||QZ.for!==p){QZ={for:p,list:QUESTIONS.filter(q=>getAns(p)[q.id]),i:0,score:0,picked:null,options:null};}
+  if(!QZ||QZ.for!==p){QZ={for:p,list:QUESTIONS.filter(q=>getAns(p)[q.id]),i:0,score:0,picked:null,options:null,missed:new Set(),view:null};}
+  if(QZ.view==='ask') return quizAsk(p);
   if(QZ.i>=QZ.list.length)return quizDone(p);
   const q=QZ.list[QZ.i], correct=getAns(p)[q.id];
   if(!QZ.options){const ds=q.distractors.filter(d=>d.toLowerCase()!==correct.toLowerCase());
     QZ.options=[correct,...ds.sort(()=>Math.random()-0.5).slice(0,3)].sort(()=>Math.random()-0.5);}
+  // r29 (Lance: "the quiz screen is clunky, shouldn't have to scroll"): one question, four answers,
+  // and the answers themselves say right or wrong. The follow-up questions moved to their own page
+  // after the score (quizAsk), so nothing piles up under the answers.
   app.innerHTML=`
-    <div class="center" style="margin:6px 0 12px">
-      <div class="pill pill-teal">Quiz</div>
-      <p class="hint" style="margin-top:10px">${QZ.i+1} of ${QZ.list.length}</p></div>
-    <div class="card stack"><h2>${q.reveal.replace('{n}',getName(p))}…?</h2>
-      <div id="opts" class="stack"></div><div id="qreveal"></div></div>`;
+    <p class="hint center" style="margin:4px 0 10px">Quiz &middot; ${QZ.i+1} of ${QZ.list.length}</p>
+    <div class="card stack quizcard"><h2>${q.reveal.replace('{n}',esc(getName(p)))}&hellip;?</h2>
+      <div id="opts" class="stack"></div>
+      <button class="btn-amber" id="qnext" style="visibility:hidden">${QZ.i<QZ.list.length-1?'Next':'See how you did'}</button></div>`;
   const box=document.getElementById('opts');
-  QZ.options.forEach(opt=>{const b=document.createElement('button');b.className='btn-ghost';b.textContent=opt;
+  QZ.options.forEach(opt=>{const b=document.createElement('button');b.className='btn-ghost qopt';b.textContent=opt;
     b.onclick=()=>quizPick(opt,correct,q,p);box.appendChild(b);});
+  document.getElementById('qnext').onclick=()=>{QZ.i++;QZ.options=null;QZ.picked=null;render();window.scrollTo(0,0);};
 }
 function quizPick(opt,correct,q,p){
-  if(QZ.picked)return; QZ.picked=opt; const right=opt.toLowerCase()===correct.toLowerCase(); if(right)QZ.score++;
+  if(QZ.picked)return; QZ.picked=opt; const right=opt.toLowerCase()===correct.toLowerCase();
+  if(right) QZ.score++; else QZ.missed.add(q.id);
   document.querySelectorAll('#opts button').forEach(b=>{b.disabled=true;
-    if(b.textContent.toLowerCase()===correct.toLowerCase())b.classList.add('btn-teal');
-    else if(b.textContent===opt)b.style.opacity=.5;});
-  document.getElementById('qreveal').innerHTML=`
-    <div class="reveal" style="margin-top:6px"><div class="label">${right?'Right':'Not quite'}</div>
-      <div class="ans">${q.reveal.replace('{n}',getName(p))} ${correct}.</div>
-      <div class="talk">${q.talk}</div></div>
-    <button class="btn-amber" id="qnext" style="margin-top:16px">${QZ.i<QZ.list.length-1?'Next':'Done'}</button>`;
-  document.getElementById('qnext').onclick=()=>{QZ.i++;QZ.options=null;QZ.picked=null;render();};
+    const isC=b.textContent.toLowerCase()===correct.toLowerCase();
+    if(isC) b.classList.add('right'); else if(b.textContent===opt) b.classList.add('wrong'); else b.classList.add('dim');
+    b.setAttribute('aria-label', b.textContent+(isC?', the right answer':b.textContent===opt?', not right':''));});
+  try{ if(right) letterTick(); }catch(e){}
+  document.getElementById('qnext').style.visibility='visible';
 }
 function quizDone(p){
-  const n=QZ.list.length, s=QZ.score, name=getName(p), pct=n?s/n:0;
+  const n=QZ.list.length, s=QZ.score, name=esc(getName(p));
   // Never a failing grade. A low score is a reason to talk to them, not a telling-off.
-  const head=`${s} of ${n}`, lead = s===n ? 'You got them all.' : `Ask ${name} about the rest.`;
+  const lead = s===n ? 'You got them all.' : `Ask ${name} about the rest.`;
   app.innerHTML=`<div class="card center stack" style="margin-top:20px">
-      <h2>${head}</h2>
+      <h2>${s} of ${n}</h2>
       <p class="lead">${lead}</p>
-      <button class="btn-amber" id="back">Back to games</button></div>`;
+      <button class="btn-amber" id="ask">Things to ask ${name}</button>
+      <button class="btn-ghost" id="back">Back to games</button></div>`;
+  document.getElementById('ask').onclick=()=>{ QZ.view='ask'; render(); window.scrollTo(0,0); };
+  document.getElementById('back').onclick=()=>{ QZ=null; resetGames(); gameBack(p); };
+}
+// The follow-up questions, one per answer, the ones they missed first.
+function quizAsk(p){
+  const name=esc(getName(p)), a=getAns(p);
+  const list=[...QZ.list.filter(q=>QZ.missed.has(q.id)), ...QZ.list.filter(q=>!QZ.missed.has(q.id))];
+  app.innerHTML=`
+    <div class="center" style="margin:8px 0 16px"><h2>Things to ask ${name}</h2></div>
+    <div class="stack">${list.map(q=>`<div class="summary-card"><div class="label">${q.label} &middot; ${esc(a[q.id])}</div>
+      <div class="v" style="font-size:1.2rem;line-height:1.35">${q.talk}</div></div>`).join('')}</div>
+    <div class="stack" style="margin-top:20px"><button class="btn-amber" id="back">Back to games</button></div>`;
   document.getElementById('back').onclick=()=>{ QZ=null; resetGames(); gameBack(p); };
 }
 
