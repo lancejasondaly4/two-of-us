@@ -157,7 +157,7 @@
   .xwd .xwd-board, .xwd .xwd-board *{touch-action:pan-y;}
   .xwd{position:fixed; inset:0; z-index:40; display:flex; flex-direction:column; background:var(--linen);
     padding-top:env(safe-area-inset-top); height:100%; height:100dvh;}
-  .xwd button{width:auto; min-height:0; transition:none;}
+  .xwd button, .kbdock button{width:auto; min-height:0; transition:none;}
   .xwd button:hover, .xwd button:active{transform:none;}
   .xwd-top{flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; padding:4px 10px 2px;}
   .xwd-who{font-size:.9rem; color:var(--muted); font-weight:700;}
@@ -182,12 +182,26 @@
   .xwd-row{display:flex; justify-content:center; gap:0;}
   /* Big keys (r22, research: a normal phone keyboard is smaller than older fingers need). The whole
      button, gaps included, is the touch area, so a near miss still lands; the key you see is the span. */
-  .xwd .xwd-kb button{flex:1 1 0; height:60px; border:0; border-radius:0; background:none; box-shadow:none; padding:3px 2.5px; touch-action:manipulation;}
-  .xwd .xwd-kb button>span{display:flex; align-items:center; justify-content:center; width:100%; height:100%; border-radius:10px;
+  :is(.xwd,.kbdock) .xwd-kb button{flex:1 1 0; height:60px; border:0; border-radius:0; background:none; box-shadow:none; padding:3px 2.5px; touch-action:manipulation;}
+  :is(.xwd,.kbdock) .xwd-kb button>span{display:flex; align-items:center; justify-content:center; width:100%; height:100%; border-radius:10px;
     background:var(--card); color:var(--ink); font-family:var(--body); font-size:1.5rem; font-weight:700; box-shadow:0 1px 0 rgba(0,0,0,.25); pointer-events:none;}
-  .xwd .xwd-kb button:active{background:none;}
-  .xwd .xwd-kb button:active>span{background:var(--amber-soft);}
-  .xwd .xwd-kb .xwd-del{flex:1.5 1 0;} .xwd .xwd-kb .xwd-del>span{font-size:1.3rem;}
+  :is(.xwd,.kbdock) .xwd-kb button:active{background:none;}
+  :is(.xwd,.kbdock) .xwd-kb button:active>span{background:var(--amber-soft);}
+  :is(.xwd,.kbdock) .xwd-kb .xwd-del{flex:1.5 1 0;} :is(.xwd,.kbdock) .xwd-kb .xwd-del>span{font-size:1.3rem;}
+  /* r27: the same big keyboard while answering the 15 questions on a phone (Lance: "the keyboard
+     needs to show the answering questions phase too"). Docked at the bottom; the phone's own
+     keyboard never opens there. Stories keep the phone keyboard (full sentences). */
+  .kbdock{position:fixed; left:0; right:0; bottom:0; z-index:30; background:#E9E3D8; border-top:1px solid var(--line);
+    padding:6px 0 calc(6px + env(safe-area-inset-bottom)); touch-action:manipulation;}
+  .kbdock *{touch-action:manipulation;}
+  body:has(.kbdock) #app{padding-bottom:290px;}
+  :is(.xwd,.kbdock) .xwd-kb .kb-space{flex:6 1 0;} :is(.xwd,.kbdock) .xwd-kb .kb-space>span{font-size:1.1rem; font-weight:600;}
+  .ans-input.kb{position:relative; white-space:pre-wrap; min-height:64px; border-color:var(--teal); cursor:default;}
+  .ans-input.kb:empty::before{position:absolute; left:24px;}   /* the hint sits just after the blinking line */
+  .ans-input.kb::after{content:''; display:inline-block; width:2px; height:1.2em; margin-left:1px; vertical-align:text-bottom;
+    background:var(--teal); animation:kbBlink 1.1s steps(1) infinite;}
+  @keyframes kbBlink{50%{opacity:0;}}
+  @media (prefers-reduced-motion: reduce){ .ans-input.kb::after{animation:none;} }
   .xwd-finish{display:flex; flex-direction:column; gap:10px; padding:12px 12px 4px;}
   .xwd-done{font-size:1.05rem; line-height:1.35; text-align:center;}
   .xwd .xwd-finish .btn-amber{width:100%; min-height:56px;}
@@ -285,19 +299,19 @@
   body[data-theme=night] .xw-cell.cursor, body[data-theme=night] .xwd-grid .xw-cell.cursor{background:#F2B35B; color:#1A1630; box-shadow:0 0 16px rgba(242,179,91,.7);}
   body[data-theme=night] .xw-cell.cursor .xw-num{color:#1A1630;}
   body[data-theme=night] .xwd-grid .xw-cell.xwd-solved{background:rgba(255,190,90,.10); color:#FFD27A; text-shadow:0 0 6px rgba(255,190,90,.75), 0 0 14px rgba(255,170,60,.35);}
-  body[data-theme=night] .xwd-dock{background:rgba(8,8,24,.35); border-top:1px solid rgba(255,255,255,.08); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);}
+  body[data-theme=night] :is(.xwd-dock,.kbdock){background:rgba(8,8,24,.35); border-top:1px solid rgba(255,255,255,.08); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);}
   body[data-theme=night] .xwd-clue{background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.10); box-shadow:none;}
-  body[data-theme=night] .xwd .xwd-kb button>span{background:rgba(255,255,255,.10); box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);}
-  body[data-theme=night] .xwd .xwd-kb button:active>span{background:rgba(242,179,91,.35);}
+  body[data-theme=night] :is(.xwd,.kbdock) .xwd-kb button>span{background:rgba(255,255,255,.10); box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);}
+  body[data-theme=night] :is(.xwd,.kbdock) .xwd-kb button:active>span{background:rgba(242,179,91,.35);}
   body[data-theme=day] .xw-block{background:rgba(36,31,62,.045); box-shadow:none; border-radius:4px;}
   body[data-theme=day] .xw-cell{background:#FFFFFF; color:var(--ink); box-shadow:0 1px 2px rgba(120,80,30,.10), 0 2px 6px rgba(120,80,30,.06);}
   body[data-theme=day] .xw-cell.active, body[data-theme=day] .xwd-grid .xw-cell.active{background:#FBE2B6;}
   body[data-theme=day] .xw-cell.cursor, body[data-theme=day] .xwd-grid .xw-cell.cursor{background:#EBA748; color:#241F3E; box-shadow:0 4px 14px rgba(235,167,72,.55);}
   body[data-theme=day] .xwd-grid .xw-cell.xwd-solved{background:#FFF3DC; color:#9A4F12;}
-  body[data-theme=day] .xwd-dock{background:rgba(255,250,240,.72); border-top:1px solid rgba(168,89,26,.12); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);}
+  body[data-theme=day] :is(.xwd-dock,.kbdock){background:rgba(255,250,240,.72); border-top:1px solid rgba(168,89,26,.12); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);}
   body[data-theme=day] .xwd-clue{border:1px solid rgba(168,89,26,.12); box-shadow:0 4px 16px rgba(150,100,40,.08);}
-  body[data-theme=day] .xwd .xwd-kb button>span{background:#FFFFFF; box-shadow:0 1px 0 rgba(120,80,30,.22), 0 2px 5px rgba(120,80,30,.06);}
-  body[data-theme=day] .xwd .xwd-kb button:active>span{background:#FBE2B6;}
+  body[data-theme=day] :is(.xwd,.kbdock) .xwd-kb button>span{background:#FFFFFF; box-shadow:0 1px 0 rgba(120,80,30,.22), 0 2px 5px rgba(120,80,30,.06);}
+  body[data-theme=day] :is(.xwd,.kbdock) .xwd-kb button:active>span{background:#FBE2B6;}
   /* the three sizes of "well done": a letter pops, a word lifts off its squares, the finish lights everything */
   @keyframes letterPop{0%{transform:scale(.8)} 60%{transform:scale(1.1)} 100%{transform:scale(1)}}
   .xw-cell.pop{animation:letterPop .17s ease-out;}
@@ -352,8 +366,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 /* ===================== QUESTION BANK ===================== */
 /* Answers can be a word or a short phrase ("Fourth of July", "Dia de Muertos").
    The letter games use gridWord() (letters only, accents/spaces stripped) for the
-   grid and the typed text for clues/reveals; very long answers (>12 letters once
-   stripped) just sit out of the letter games. Depth lives in the talk-prompt.
+   grid and the typed text for clues/reveals; very long answers (more than XW_MAXLEN
+   letters once stripped) just sit out of the crossword. Depth lives in the talk-prompt.
    Deeper, open-ended questions live in STORIES below (no puzzle). */
 /* ===================== ADULT QUESTIONS (18+) ===================== */
 const QUESTIONS_ADULT = [
@@ -534,6 +548,11 @@ const TIERS = {
 };
 const qById=id=>QUESTIONS.find(q=>q.id===id);
 const sById=id=>STORIES.find(s=>s.id===id);
+/* STORIES ARE SWITCHED OFF (r28, Lance 2026-12-01: "let's get rid of the stories for now, it's clunky").
+   One switch: no story questions after the 15, no Stories game, and getStories() hands back nothing,
+   so the link, All answers and the keepsake carry none (old links that have stories just hide them).
+   All the story code is kept; set this to true to bring them back. */
+const STORIES_ON=false;
 
 /* ===================== CIRCLES (who you are sharing with) =====================
    Three circles, not a taxonomy. r16 replaced a 12-option relationship picker
@@ -637,7 +656,7 @@ const getName=id=>(S.people[id]&&S.people[id].name)||'A friend';
 // The name as typed, for refilling a field when someone comes back to it (blank if it was the default).
 const typedName=(id,dflt)=>{ const n=S.people[id]&&S.people[id].name; return n&&n!==dflt?n:''; };
 const getAns=id=>(S.people[id]&&S.people[id].answers)||{};
-const getStories=id=>(S.people[id]&&S.people[id].stories)||{};
+const getStories=id=>(STORIES_ON&&S.people[id]&&S.people[id].stories)||{};
 const answeredCount=id=>QUESTIONS.filter(q=>getAns(id)[q.id]).length;
 const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
 /* ===================== GOING BACK =====================
@@ -697,25 +716,65 @@ function stepForward(){ render(); window.scrollTo(0,0); pushNav(); }
 /* ===================== SERVERLESS LINK PAYLOAD ===================== */
 function enc(obj){return btoa(unescape(encodeURIComponent(JSON.stringify(obj)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
 function dec(s){try{s=s.replace(/-/g,'+').replace(/_/g,'/');const o=JSON.parse(decodeURIComponent(escape(atob(s))));if(o&&(o.a||o.s))return o;}catch(e){}return null;}
-function makeLink(){
-  const payload={n:getName('me'),a:getAns('me'),s:getStories('me'),c:S.outConsent?1:0};
-  const me=S.people['me']||{};
-  if(me.toName) payload.t=me.toName;   // what I call them, so they get greeted by name
-  if(me.circle) payload.g=me.circle;   // the circle is symmetric: their reply can skip the question
-  if(S.people['them']) payload.o={n:getName('them'),a:getAns('them'),s:getStories('them')}; // echo back so they get the full keepsake
-  return location.origin+location.pathname+'#play='+enc(payload);
+/* SHORT LINKS (r27, Lance: the text message was a wall of link). Same contents, about 40% shorter:
+   no JSON keys or quotes, each answer tagged with ONE character that stands for its question.
+   Still base64 so the answers can't be read (or spoiled) by glancing at the link.
+   ⚠️ LINK_IDS is APPEND-ONLY. A link names each question by its POSITION in this list, so
+   reordering or deleting an entry would scramble every link already sent. New questions or
+   stories go on the END (64 fit in one character; past that, extend the code to two). */
+const LINK_IDS=['job','season','flavor','pet','car','music','hobby','school','holiday','dance','nickname','game','food','hometown','chore',
+  't_subject','t_music','t_hobby','t_food','t_trip','t_holiday','t_show','t_proud','t_future','t_sport','t_funny','t_season','t_rolemodel','t_song','t_secret',
+  'k_subject','k_food','k_animal','k_game','k_friend','k_color','k_dream','k_movie','k_season','k_silly','k_afterschool','k_holiday','k_snack','k_place','k_talent',
+  'rel_family1','rel_family2','rel_friend1','rel_friend2','rel_work1','rel_work2'];
+const LINK_CH='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const RS='\x1e', US='\x1f', clean=s=>String(s).replace(/[\x1e\x1f]/g,' ');
+function packPerson(ans,stories){
+  const parts=[];
+  for(const [id,v] of [...Object.entries(ans||{}),...Object.entries(stories||{})]){ const i=LINK_IDS.indexOf(id); if(i>=0&&v) parts.push(LINK_CH[i]+clean(v)); }
+  return parts.join(US);
 }
-function readIncoming(){const m=(location.hash||'').match(/play=([^&]+)/); if(m){const p=dec(m[1]); if(p)return p;} return null;}
+function unpackPerson(str){
+  const a={}, s={};
+  for(const part of (str||'').split(US)){ if(!part) continue; const id=LINK_IDS[LINK_CH.indexOf(part[0])]; if(!id) continue;
+    (STORIES.some(x=>x.id===id)?s:a)[id]=part.slice(1); }
+  return {a,s};
+}
+function b64u(str){ return btoa(unescape(encodeURIComponent(str))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+function unb64u(s){ return decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/')))); }
+function makeLink(){
+  const me=S.people['me']||{};
+  // header: my name, what I call them, circle, keepsake consent | my answers | their name | their answers (a reply echoes them back)
+  const recs=[[clean(getName('me')),clean(me.toName||''),me.circle||'',S.outConsent?'1':'0'].join(US), packPerson(getAns('me'),getStories('me'))];
+  if(S.people['them']) recs.push(clean(getName('them')), packPerson(getAns('them'),getStories('them')));
+  return location.origin+location.pathname+'#p='+b64u(recs.join(RS));
+}
+function decShort(s){
+  try{ const r=unb64u(s).split(RS), h=(r[0]||'').split(US), mine=unpackPerson(r[1]);
+    const o={n:h[0]||'', a:mine.a, s:mine.s, c:h[3]==='1'?1:0};
+    if(h[1]) o.t=h[1]; if(h[2]) o.g=h[2];
+    if(r.length>=4){ const th=unpackPerson(r[3]); o.o={n:r[2]||'', a:th.a, s:th.s}; }
+    return (Object.keys(o.a).length||Object.keys(o.s).length)?o:null;
+  }catch(e){ return null; }
+}
+// New short links are #p=...; links sent before r27 are #play=... and still open.
+function readIncoming(){
+  const h=location.hash||'';
+  const m2=h.match(/[#&]p=([^&]+)/); if(m2){ const p=decShort(m2[1]); if(p) return p; }
+  const m=h.match(/play=([^&]+)/); if(m){const p=dec(m[1]); if(p)return p;} return null;}
 
 // Letter-grid form of an answer: strip accents, spaces and punctuation, uppercase.
 // So "Fourth of July" -> "FOURTHOFJULY", "Día de Muertos" -> "DIADEMUERTOS".
 function gridWord(s){ return String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z]/g,''); }
+// Longest answer the crossword takes, in letters (spaces don't count). Was 12 until r27, which
+// silently dropped two-word answers like "Blueberry raker" (14). On phones a word longer than the
+// 12-square-wide puzzle simply goes DOWN (the puzzle scrolls); on computers the square grows.
+const XW_MAXLEN=18;
 // Answers usable by the crossword. Each carries BOTH the display form (a, what
 // they typed) and the grid form (word). Multi-word answers are welcome; only the
 // letter-run length is bounded.
 function wordAnswers(id){const a=getAns(id);
   return QUESTIONS.map(q=>{const raw=(a[q.id]||'').trim(); return {q, a:raw, word:gridWord(raw)};})
-    .filter(x=>x.word.length>=2 && x.word.length<=12);}
+    .filter(x=>x.word.length>=2 && x.word.length<=XW_MAXLEN);}
 
 /* ===================== CROSSWORD ENGINE =====================
    Greedy criss-cross of the person's single-word answers, scored to stay compact
@@ -725,7 +784,7 @@ function wordAnswers(id){const a=getAns(id);
 function buildCrossword(entries, opts){
   const key=(r,c)=>r+','+c;
   let base=entries.map(e=>({...e, word:String(e.word).toUpperCase().replace(/[^A-Z]/g,'')}))
-    .filter(e=>e.word.length>=3 && e.word.length<=12);
+    .filter(e=>e.word.length>=3 && e.word.length<=XW_MAXLEN);
   const seen=new Set(); base=base.filter(e=> seen.has(e.word)?false:(seen.add(e.word),true));
   if(!base.length) return {placed:[], rows:0, cols:0, cells:new Map(), fit:0, total:0};
   const fit=(grid,word,r,c,dir)=>{ const st=dir==='A'?[0,1]:[1,0], pp=dir==='A'?[1,0]:[0,1];
@@ -855,7 +914,7 @@ const GAMES = [
   { id:'storyview',  name:'Stories',                      kind:'stories',
     blurb:'',
     canPlay:p=>STORIES.some(s=>getStories(p)[s.id]), render:scrStoryView,  reset:()=>{} },
-];
+].filter(g=>STORIES_ON||g.kind!=='stories');
 const ROUTES = {
   home:scrHome, whoto:scrWhoTo, tierpick:scrTierPick, interview:scrInterview,
   story:scrStory, themmenu:scrThemMenu,
@@ -968,7 +1027,7 @@ function chooseTier(id){
   S.people[S.iv.slot].tier=id;
   S.qlist=[...tier.q].map(qById).filter(Boolean); // exactly the tier's 15; relationship adds story prompts only
   S.qi=0; S.si=0;
-  S.slist=circleStoryIds(S.iv.circle).map(sById).filter(Boolean);
+  S.slist=STORIES_ON?circleStoryIds(S.iv.circle).map(sById).filter(Boolean):[];
   go('interview');
 }
 function scrRemoteStart(){
@@ -1001,6 +1060,7 @@ function scrRemoteStart(){
 
 function scrInterview(){
   const slot=S.iv.slot, color=S.iv.color, list=S.qlist, q=list[S.qi];
+  const kb=xwIsPhone();   // phones: the game's own keyboard (r27); computers: their real keyboard
   const dots=list.map((_,i)=>`<span class="dot ${i<=S.qi?'on':''}"></span>`).join('');
   app.innerHTML=`
     <div class="center" style="margin:0 0 12px">
@@ -1008,12 +1068,27 @@ function scrInterview(){
       <p class="hint" style="margin:2px 0 0">${S.qi+1} of ${list.length}</p></div>
     <div class="card stack">
       <h2>${q.ask}</h2>
-      <div id="ans" class="ans-input sc" contenteditable="true" data-ph="A word or two" spellcheck="false" autocapitalize="words" enterkeyhint="next" role="textbox" aria-label="Your answer">${esc(getAns(slot)[q.id]||'')}</div>
+      <div id="ans" class="ans-input sc${kb?' kb':''}" ${kb?'':'contenteditable="true"'} data-ph="A word or two" spellcheck="false" autocapitalize="words" enterkeyhint="next" role="textbox" aria-label="Your answer">${esc(getAns(slot)[q.id]||'')}</div>
       <button class="btn-${color}" id="next">Next</button>
       ${canGoBack()?`<div class="linkrow"><button class="linkbtn" id="back">Back</button></div>`:``}
-      ${DICT_STATE==='ready'?'':`<p class="hint center" data-spellstatus style="margin:0; font-size:.82rem; opacity:.75">${spellStatusText()}</p>`}</div>`;
-  const inp=document.getElementById('ans'); paintSpell(inp); inp.focus(); setCaret(inp,(inp.textContent||'').length);
+      ${DICT_STATE==='ready'?'':`<p class="hint center" data-spellstatus style="margin:0; font-size:.82rem; opacity:.75">${spellStatusText()}</p>`}</div>
+    ${kb?`<div class="kbdock"><div class="xwd-kb">${XWD_KEYS.map((row,i)=>`<div class="xwd-row">${[...row].map(ch=>`<button data-k="${ch}"><span>${ch}</span></button>`).join('')}${i===2?'<button class="xwd-del" data-k="DEL" aria-label="Delete a letter"><span>&#9003;</span></button>':''}</div>`).join('')}
+      <div class="xwd-row"><button class="kb-space" data-k="SP" aria-label="Space"><span>space</span></button></div></div></div>`:''}`;
+  const inp=document.getElementById('ans'); paintSpell(inp);
+  if(!kb){ inp.focus(); setCaret(inp,(inp.textContent||'').length); }
   const save=()=>{const v=inp.textContent.trim(); if(v)S.people[slot].answers[q.id]=v; else delete S.people[slot].answers[q.id];};
+  if(kb){
+    // Letters go on the end. A letter that starts a word is a capital ("New York"), like the phone's own
+    // keyboard was set to do here. Delete takes off the last letter; one space at a time.
+    app.querySelectorAll('.kbdock button[data-k]').forEach(b=> b.onclick=()=>{
+      const k=b.dataset.k; let t=inp.textContent;
+      if(k==='DEL') t=t.slice(0,-1);
+      else if(k==='SP'){ if(t && !/\s$/.test(t)) t+=' '; }
+      else t += (!t || /\s$/.test(t)) ? k : k.toLowerCase();
+      inp.textContent=t; save(); paintSpell(inp); letterTick();
+    });
+    xwKeyPreview(app.querySelector('.kbdock .xwd-kb'));
+  }
   inp.addEventListener('input',()=>{ save(); paintSpell(inp); });
   document.getElementById('next').onclick=()=>{save(); if(S.qi<list.length-1){S.qi++;stepForward();} else startStories();};
   if(document.getElementById('back')) document.getElementById('back').onclick=()=>{save();backClick();};
@@ -1083,28 +1158,26 @@ function scrLink(){
     const q=qrcode(0,'L'); q.addData(S.link); q.make();
     if(q.getModuleCount()<=97) qrSvg=q.createSvgTag({cellSize:4,margin:16,scalable:true});
   }catch(e){ qrSvg=''; }
+  // r27 (Lance: the QR code will rarely be used, keep it but not so obvious): sending comes first;
+  // the scan code waits behind a quiet "Show a QR code" link. The long link itself is no longer
+  // printed on screen (Copy link does the job); the box stays, hidden, as the old-browser copy fallback.
   const qrBlock = qrSvg ? `
-      <div class="share-way">
-        <h3><span class="num">1</span>With them?</h3>
-        <p class="hint" style="margin:8px 0 0">Have them scan this.</p>
-        <div class="qrframe">${qrSvg}</div>
-      </div>` : '';
-  const farNum = qrSvg ? '2' : '1';
-  const farHead = qrSvg ? 'Or send it' : 'Send it';
+      <div class="linkrow"><button class="linkbtn" id="showqr">Show a QR code</button></div>
+      <div id="qrwrap" hidden>
+        <p class="hint center" style="margin:0">Have them scan this with their camera.</p>
+        <div class="qrframe">${qrSvg}</div></div>` : '';
   app.innerHTML=`
     <div class="center" style="margin:10px 0 16px">
       <h2>${to?'Send it to '+esc(to):'Send it'}</h2></div>
     <div class="card stack">
-      ${qrBlock}
       <div class="share-way">
-        <h3><span class="num">${farNum}</span>${farHead}</h3>
-        <div style="height:10px"></div>
         <div class="btn-row">
           <a class="btn btn-teal" href="sms:?&body=${smsBody}">Text</a>
           <a class="btn btn-ghost" href="mailto:?subject=${mailSubj}&body=${mailBody}">Email</a></div>
         <button class="btn-ghost" id="copy" style="margin-top:12px">Copy link</button>
-        <textarea class="linkbox" id="lb" readonly style="margin-top:12px">${link}</textarea>
+        <textarea class="linkbox" id="lb" readonly aria-hidden="true" tabindex="-1" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">${link}</textarea>
       </div>
+      ${qrBlock}
       <label style="display:flex;gap:12px;align-items:flex-start;cursor:pointer;font-size:1.05rem;border-top:1px solid var(--line);padding-top:16px">
         <input type="checkbox" id="consent" ${S.outConsent?'checked':''} style="width:26px;height:26px;margin-top:2px;flex:0 0 auto">
         <span>Let us both save a copy, if they agree too.</span></label>
@@ -1114,6 +1187,8 @@ function scrLink(){
     try{await navigator.clipboard.writeText(S.link);}catch(e){const t=document.getElementById('lb');t.select();document.execCommand('copy');}
     document.getElementById('msg').textContent='Copied.';
   };
+  const sq=document.getElementById('showqr');
+  if(sq) sq.onclick=()=>{ const w=document.getElementById('qrwrap'); w.hidden=!w.hidden; sq.textContent=w.hidden?'Show a QR code':'Hide the QR code'; };
   document.getElementById('consent').onchange=e=>{ S.outConsent=e.target.checked; S.link=makeLink(); render(); };
   document.getElementById('cont').onclick=()=>go('done');
 }
@@ -1723,7 +1798,7 @@ function xwFinishMoment(board,grid,csOld,total){
 let _keyPop=null;
 function xwKeyPreview(kb){
   const hide=()=>{ if(_keyPop){ _keyPop.remove(); _keyPop=null; } };
-  kb.onpointerdown=e=>{ const b=e.target.closest('button[data-k]'); hide(); if(!b||b.dataset.k==='DEL') return; const r=b.querySelector('span').getBoundingClientRect();
+  kb.onpointerdown=e=>{ const b=e.target.closest('button[data-k]'); hide(); if(!b||b.dataset.k.length>1) return;   // no preview for Delete or Space const r=b.querySelector('span').getBoundingClientRect();
     const w=Math.max(54,r.width*1.6), h=74; _keyPop=document.createElement('div'); _keyPop.className='keypop'; _keyPop.textContent=b.dataset.k;
     Object.assign(_keyPop.style,{left:Math.max(4,Math.min(innerWidth-w-4, r.left+r.width/2-w/2))+'px', top:(r.top-h-6)+'px', width:w+'px', height:h+'px'}); document.body.appendChild(_keyPop);
     window.addEventListener('pointerup',hide,{once:true}); window.addEventListener('pointercancel',hide,{once:true}); };
