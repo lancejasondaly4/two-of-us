@@ -288,6 +288,8 @@
     background:var(--card); color:var(--ink); border:1px solid var(--line); box-shadow:none;}
   .tb-icon svg{width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;}
   .tb-icon:hover,.tb-icon:active{transform:none;}
+  .xwd .tb-icon{width:40px; height:40px; min-height:40px; flex:0 0 40px; margin-left:10px;}
+  .xwd-top .xwd-who{margin-left:auto;}
   body[data-theme=night] .tb-icon{background:rgba(255,255,255,.08); color:var(--ink); border-color:rgba(255,255,255,.16);}
   /* the first screen after the link: who made it, one big Start */
   .welcome-r{display:flex; flex-direction:column; min-height:calc(100vh - 170px); min-height:calc(100dvh - 170px); justify-content:center; gap:14px;}
@@ -951,6 +953,11 @@ try{ darkMQ.addEventListener('change',applyTheme); }catch(e){ try{ darkMQ.addLis
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) applyTheme(); });
 window.addEventListener('focus',applyTheme);
 const TOPBAR_SCREENS=new Set(['home','received','themmenu','done']);
+// r33 (Lance: "no way to adjust sound once crossword starts"): the games get the sound button too.
+const SOUND_SCREENS=new Set(['crossword','quiz','memory']);
+const soundBtnHTML=()=>{ const so=soundBtn(); return `<button class="tb-icon" id="tbsound" aria-label="${so.label}">${so.html}</button>`; };
+function wireSound(){ const ts=document.getElementById('tbsound'); if(ts) ts.onclick=()=>{ SOUND_ON=!SOUND_ON; const b=soundBtn(); ts.innerHTML=b.html; ts.setAttribute('aria-label',b.label);
+    if(SOUND_ON) letterTick(); else { try{ if(navigator.audioSession) navigator.audioSession.type='auto'; }catch(e){} } }; }
 // r32 (Lance: the "Automatic" and "Sound on" words were too large): two small round icons.
 // The colors icon shows where a tap takes you (a moon in Day, a sun in Night); the sound icon
 // shows what is on now (a speaker with waves, or with a cross).
@@ -962,26 +969,24 @@ const ICON={
 const themeBtn=()=>{ const night=themeNow()==='night'; return {html:night?ICON.sun:ICON.moon, label:night?'Switch to Day colors':'Switch to Night colors'}; };
 const soundBtn=()=>({html:SOUND_ON?ICON.soundOn:ICON.soundOff, label:SOUND_ON?'Sound is on. Tap to turn it off.':'Sound is off. Tap to turn it on.'});
 function topbarHTML(back){
-  const sw=TOPBAR_SCREENS.has(S.screen);
-  if(!back && !sw) return '';
-  const th=themeBtn(), so=soundBtn();
+  const sw=TOPBAR_SCREENS.has(S.screen), snd=sw||SOUND_SCREENS.has(S.screen);
+  if(!back && !snd) return '';
+  const th=themeBtn();
   return `<div class="topbar">${back?`<button class="navback" id="navback" aria-label="Go back">&lsaquo; Back</button>`:''}<span class="sp"></span>
-    ${sw?`<button class="tb-icon" id="tbtheme" aria-label="${th.label}">${th.html}</button>
-    <button class="tb-icon" id="tbsound" aria-label="${so.label}">${so.html}</button>`:''}</div>`;
+    ${sw?`<button class="tb-icon" id="tbtheme" aria-label="${th.label}">${th.html}</button>`:''}${snd?soundBtnHTML():''}</div>`;
 }
 function wireTopbar(){
   const nb=document.getElementById('navback'); if(nb) nb.onclick=backClick;
   const tt=document.getElementById('tbtheme'); if(tt) tt.onclick=()=>{ THEME_PREF=themeNow()==='night'?'day':'night'; applyTheme();
     const b=themeBtn(); tt.innerHTML=b.html; tt.setAttribute('aria-label',b.label); };
-  const ts=document.getElementById('tbsound'); if(ts) ts.onclick=()=>{ SOUND_ON=!SOUND_ON; const b=soundBtn(); ts.innerHTML=b.html; ts.setAttribute('aria-label',b.label);
-    if(SOUND_ON) letterTick(); else { try{ if(navigator.audioSession) navigator.audioSession.type='auto'; }catch(e){} } };
+  wireSound();
 }
 function render(){
   applyTheme(); skipLift();
   app.setAttribute('data-screen', S.screen); (ROUTES[S.screen]||scrHome)();
   if(document.querySelector('.xwd')) return;   // the phone crossword is full screen with its own top row
   const bar=topbarHTML(BACK_SCREENS.has(S.screen) && canGoBack());
-  if(bar){ app.insertAdjacentHTML('afterbegin', bar); wireTopbar(); }
+  if(bar && !app.querySelector(':scope > .topbar')){ app.insertAdjacentHTML('afterbegin', bar); wireTopbar(); }
 }
 
 /* ===================== SCREENS ===================== */
@@ -1870,9 +1875,9 @@ function renderCrosswordDock(p){
     const cls=['xw-cell']; if(activeSet.has(k)) cls.push('active'); if(!done&&XW.sel.r===r&&XW.sel.c===c){ cls.push('cursor'); if(coach) cls.push('ring'); } if(solvedCell(r,c)) cls.push('xwd-solved');
     if(k===jt&&!reduce&&!(XW.just&&XW.just.length)) cls.push('pop');
     g+=`<div class="${cls.join(' ')}" data-r="${r}" data-c="${c}">${cell.num?`<span class="xw-num">${cell.num}</span>`:''}<span class="xw-let">${XW.entry.get(k)||''}</span></div>`; }
-  // A word just solved: show its talk prompt (the conversation is the point) until they act again.
-  if(XW.just&&XW.just.length){ XW.talkQ=d.placed[XW.just[XW.just.length-1]].q; }
-  const talk = !done&&XW.talkQ ? `<div class="reveal xwd-talk"><div class="label">You got it</div><div class="talk">${XW.talkQ.talk}</div></div>` : '';
+  // r33 (Lance: "delete the you got it thing"): a solved word no longer shows its follow-up
+  // question here; the follow-ups live on the quiz's "Things to ask" page now.
+  const talk='';
   const quizGame=GAMES.find(g2=>g2.id==='quiz'), canQuiz=done&&quizGame&&quizGame.canPlay(p);
   const total=d.placed.length, finishFresh=done&&!XW.finished;
   const dock = done
@@ -1889,10 +1894,11 @@ function renderCrosswordDock(p){
          <button class="xwd-arrow" id="xwnext" aria-label="Next clue">&rsaquo;</button></div>
        <div class="xwd-kb">${XWD_KEYS.map((row,i)=>`<div class="xwd-row">${[...row].map(ch=>`<button data-k="${ch}"><span>${ch}</span></button>`).join('')}${i===2?'<button class="xwd-del" data-k="DEL" aria-label="Delete a letter"><span>&#9003;</span></button>':''}</div>`).join('')}</div>`;
   app.innerHTML=`<div class="xwd">
-    <div class="xwd-top"><button class="xwd-link" id="back">&lsaquo; Games</button><span class="xwd-who">${esc(nm)}</span></div>
+    <div class="xwd-top"><button class="xwd-link" id="back">&lsaquo; Games</button><span class="xwd-who">${esc(nm)}</span>${soundBtnHTML()}</div>
     <div class="xwd-board" id="xwboard"><div class="xw-grid xwd-grid${done?' solved':''}" style="grid-template-columns:repeat(${d.cols},${cs}px); grid-auto-rows:${cs}px; --cs:${cs}px">${g}</div></div>
     <div class="xwd-dock">${dock}</div></div>`;
   const grid=app.querySelector('.xwd-grid'), board=document.getElementById('xwboard'); XW.cs=cs;
+  wireSound();   // the sound button in the top row works while playing and on the finish
   // Keep the word in view: scroll the PUZZLE (never the page) from where it was, so it glides.
   const hold = !done&&XW.just&&XW.just.length ? d.placed[XW.just[XW.just.length-1]] : null;
   const focusW = hold||aw;
@@ -1976,7 +1982,7 @@ function renderCrossword(p){
          <div style="display:flex; gap:18px; justify-content:center; flex-wrap:wrap; margin-top:2px">
            <button class="xw-back" id="back">Back to games</button></div></div>`
     : `<div class="xw-foot"><button class="xw-hint" id="xwhint">Show a letter</button><button class="xw-back" id="back">Back to games</button></div>`;
-  app.innerHTML=`
+  app.innerHTML=`${topbarHTML(false)}
     <div class="center" style="margin:2px 0 10px">
       <div class="pill pill-teal">${esc(getName(p))}</div></div>
     <div class="xw-board">
@@ -1989,6 +1995,7 @@ function renderCrossword(p){
     <div id="xwmsg" class="xw-msg"></div>
     ${done?'':'<input id="xwinput" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="characters" style="position:absolute;opacity:0;width:1px;height:1px;pointer-events:none;">'}
     ${foot}`;
+  wireTopbar();   // r33: this redraw replaces the page, so it carries its own sound button
   // Grow the grid so its bottom lines up with the bottom of the clue list. Identical for
   // play and finish (same clue panel), so the grid keeps the exact same size when solved.
   if(!narrow){ const panelEl=app.querySelector('.xw-cluepanel'), gridEl=app.querySelector('.xw-grid');
@@ -2045,8 +2052,6 @@ function renderCrossword(p){
         if(i===lastI) setTimeout(()=>{ celebrate(null,el); xwPop(el, d.placed[idx].q, getAns(p)[d.placed[idx].q.id]); }, i*65+150);   // sparkle + a context-aware pop ride the crest
       });
     });
-    const last=d.placed[XW.just[XW.just.length-1]];
-    document.getElementById('xwmsg').innerHTML=`<div class="reveal"><div class="label">You got it</div><div class="talk">${last.q.talk}</div></div>`;
     XW.just=[];
   }
 }
