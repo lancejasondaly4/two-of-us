@@ -961,7 +961,7 @@ function wireTopbar(){
   const tt=document.getElementById('tbtheme'); if(tt) tt.onclick=()=>{ THEME_PREF=THEME_NEXT[THEME_PREF]; applyTheme();
     tt.textContent=THEME_LABEL[THEME_PREF]; tt.setAttribute('aria-label',`Screen colors: ${THEME_LABEL[THEME_PREF]}. Tap to change.`); };
   const ts=document.getElementById('tbsound'); if(ts) ts.onclick=()=>{ SOUND_ON=!SOUND_ON; ts.textContent=SOUND_ON?'Sound on':'Sound off';
-    ts.setAttribute('aria-label',`Sounds are ${SOUND_ON?'on':'off'}. Tap to change.`); if(SOUND_ON) letterTick(); };
+    ts.setAttribute('aria-label',`Sounds are ${SOUND_ON?'on':'off'}. Tap to change.`); if(SOUND_ON) letterTick(); else { try{ if(navigator.audioSession) navigator.audioSession.type='auto'; }catch(e){} } };
 }
 function render(){
   applyTheme(); skipLift();
@@ -1685,14 +1685,19 @@ function xwFlip(){ if(!XW.sel) return; const aw=xwPhoneWord();
 /* ===================== FEEL (r22, from the design research) =====================
    Three sizes of "well done": a letter gets a tiny pop and a soft low tock; a word lifts off its
    squares; the finish lights the whole puzzle. Sounds are warm and low (ageing ears lose the high
-   notes first) and an iPhone's silent switch quiets them. Android phones also give a small buzz.
+   notes first). Since r31 they play through an iPhone's Silent Mode (see soundSession). Android phones also give a small buzz.
    Everything big can be skipped with any tap, and the phone's Reduce Motion setting swaps the
    moving parts for a still fade. */
 const isReduced=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches);
 const theme=()=>document.body.dataset.theme==='night'?'night':'day';
 const rnd=(a,b)=>a+Math.random()*(b-a);
 let _ac=null;
-function ac(){ if(!SOUND_ON) return null; try{ _ac=_ac||new (window.AudioContext||window.webkitAudioContext)(); if(_ac.state==='suspended') _ac.resume(); return _ac; }catch(e){ return null; } }
+// r31: on an iPhone, Silent Mode (the bell with a line through it) mutes web page sounds, not just
+// rings. Lance keeps his phone on Silent and expects the game to make sound, so when the game's own
+// Sound switch is on we ask for "playback" sound, which plays through Silent Mode (iOS 17 and later;
+// other phones ignore it). The game's Sound switch is the way to make it quiet.
+function soundSession(){ try{ if(navigator.audioSession && navigator.audioSession.type!=='playback') navigator.audioSession.type='playback'; }catch(e){} }
+function ac(){ if(!SOUND_ON) return null; try{ soundSession(); _ac=_ac||new (window.AudioContext||window.webkitAudioContext)(); if(_ac.state==='suspended') _ac.resume(); return _ac; }catch(e){ return null; } }
 function note(f,at,dur,vol,type){ const a=ac(); if(!a) return; const t=a.currentTime+0.02+at, o=a.createOscillator(), g=a.createGain();
   o.type=type||'sine'; o.frequency.value=f; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
   o.connect(g); g.connect(a.destination); o.start(t); o.stop(t+dur+0.05); }
