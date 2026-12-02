@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Puzzle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Atkinson+Hyperlegible:wght@400;700&family=Caveat:wght@600&display=swap" rel="stylesheet">
+<style>
+  :root{ --ink:#241F3E; --muted:#6B6580; --amber:#E9A445; --accent:#A8591A;
+    --display:"Fraunces", Georgia, serif; --body:"Atkinson Hyperlegible", system-ui, sans-serif; }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; height:100%; overflow:hidden;}
+  body{font-family:var(--body); color:var(--ink); background:#FCF7EE; overscroll-behavior:none; user-select:none; -webkit-user-select:none;}
+  .wrap{height:100%; height:100dvh; display:flex; flex-direction:column; max-width:520px; margin:0 auto;}
+  .head{padding:12px 14px 8px; background:#FCF7EE; position:relative; z-index:2; box-shadow:0 6px 14px rgba(80,50,20,.10);}
+  .q{font-family:var(--display); font-weight:600; font-size:1.45rem; line-height:1.15; text-align:center; margin:0 6px 4px;}
+  .how{color:var(--muted); text-align:center; font-size:1rem; line-height:1.3; margin:0 8px;}
+  .stage{position:relative; flex:1; overflow:hidden; touch-action:none; background:#7a5636;}
+  .stage canvas{position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none;}
+  .stat{position:absolute; left:50%; bottom:max(14px, env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:3;
+    background:rgba(252,247,238,.92); color:var(--ink); font-size:1rem; padding:8px 16px; border-radius:99px; box-shadow:0 2px 8px rgba(40,20,0,.25); white-space:nowrap;}
+  .btn{border:0; border-radius:99px; font:700 1.05rem var(--body); padding:13px 22px; cursor:pointer;}
+  .btn-amber{background:var(--amber); color:#241F3E; box-shadow:0 4px 14px rgba(233,164,69,.35);}
+  .btn-plain{background:transparent; color:var(--accent); text-decoration:underline; text-underline-offset:3px; padding:10px 14px;}
+  .end{position:absolute; left:0; right:0; bottom:0; z-index:4; display:flex; flex-direction:column; align-items:center; text-align:center;
+    padding:26px 16px max(20px, env(safe-area-inset-bottom)); background:linear-gradient(180deg, rgba(252,247,238,0) 0, rgba(252,247,238,.95) 22%, #FCF7EE 100%);
+    animation:fadein .6s ease both;}
+.end.side{left:50%; top:0; justify-content:center; padding:16px; background:linear-gradient(90deg, rgba(252,247,238,0) 0, rgba(252,247,238,.95) 18%, #FCF7EE 100%);}
+  .end .who{color:var(--muted); font-size:1.05rem; margin-top:4px;}
+  .end .ans{font-family:var(--display); font-weight:600; font-size:2.1rem; line-height:1.08; margin:4px 16px 16px; animation:rise .7s .1s cubic-bezier(.2,.8,.2,1) both;}
+  .end .note{font-size:.9rem; color:var(--muted); margin-top:6px; min-height:1.2em;}
+  .msg{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#fff; font-size:1.1rem; text-align:center; padding:20px;}
+  body[data-theme=night]{background:#1B1836;}
+  body[data-theme=night] .head{background:#1B1836; color:#F3E8D2; box-shadow:0 6px 14px rgba(0,0,0,.3);}
+  body[data-theme=night] .how{color:#B3ADCF;}
+  body[data-theme=night] .end{background:linear-gradient(180deg, rgba(27,24,54,0) 0, rgba(27,24,54,.95) 22%, #1B1836 100%); color:#F3E8D2;}
+  body[data-theme=night] .end.side{background:linear-gradient(90deg, rgba(27,24,54,0) 0, rgba(27,24,54,.95) 18%, #1B1836 100%);}
+  body[data-theme=night] .end .who{color:#B3ADCF;}
+  body[data-theme=night] .btn-plain{color:#F2B35B;}
+  @keyframes fadein{from{opacity:0} to{opacity:1}}
+  @keyframes rise{from{opacity:0; transform:translateY(14px)} to{opacity:1; transform:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div class="q" id="q"></div>
+    <div class="how" id="how"></div>
+  </div>
+  <div class="stage" id="stage"><div class="msg" id="msg">Setting the table...</div><div class="stat" id="stat" hidden></div></div>
+</div>
+<script type="module">
+/* The Puzzle game (r39, 2026-12-01). Lance: "add the version we've been working on", i.e. the 3D jigsaw
+   from app/mockups/jigsaw_3d_r1.html, now inside the app. One answer, exactly as they wrote it, on a note
+   card cut into 18 pieces (6 across, 3 down) in a wooden tray, the pieces in a loose messy pile below it.
+   The app (index.html, scrPuzzle) shows this page in a frame and hands it the answer by postMessage, never
+   in the address, so nothing about the person is ever sent to the server. Three.js r160 and the Poly Haven
+   "Old Wood Floor" textures (CC0) are bundled in lib/ and tex/ so it works offline.
+   Messages in:  {type:'init', who, q, label, answer, reply, sound, theme}  (again for each new answer)
+                 {type:'sound', on}  {type:'theme', theme}
+   Messages out: {type:'ready'}  {type:'again'}  {type:'reply'}
+   Every rule from the mockup holds: the answer is never readable before it is solved, sounds are low,
+   the camera never moves, and the finished card lifts up to face you. */
+import * as THREE from './lib/three.module.min.js';
+
+let ANSWER='', WHO='', LABEL='', REPLY='Send one back', SOUND=true;
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const C=6, R=3, PW=1, PH=1.24, BW=C*PW, BH=R*PH, TAB=0.24*Math.min(PW,PH), T=0.09, LIFT=0.4, MAT=0.05;   // LIFT: how high a held piece floats (Lance 12/1: 0.9 lifted "too high")
+const TEX=n=>`./tex/old_wood_floor_${n}_1k.jpg`;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const stage=document.getElementById('stage'), stat=document.getElementById('stat'), msg=document.getElementById('msg');
+
+/* ---- sound. Lance 12/1: "high pitch is no good", then "i heard the noise again". So every sound is now a
+   plain sine (no bright edge), nothing is pitched above 400 Hz, and it all goes through a soft filter that
+   cuts anything above 900 Hz. ---- */
+let AC=null;
+function tone(f,d,v,type,at){ if(!SOUND) return; try{ try{ if(navigator.audioSession && navigator.audioSession.type!=='playback') navigator.audioSession.type='playback'; }catch(e){}
+  AC=AC||new (window.AudioContext||window.webkitAudioContext)(); if(AC.state==='suspended') AC.resume();
+  const t=AC.currentTime+.01+(at||0), o=AC.createOscillator(), g=AC.createGain(), lp=AC.createBiquadFilter(); o.type='sine'; o.frequency.value=f;
+  lp.type='lowpass'; lp.frequency.value=900; lp.Q.value=0.5;
+  g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(v||.12,t+.01); g.gain.exponentialRampToValueAtTime(.0001,t+(d||.2));
+  o.connect(lp); lp.connect(g); g.connect(AC.destination); o.start(t); o.stop(t+(d||.2)+.05); }catch(e){} }
+const tock=(f)=>tone(f||150,.1,.1);   // a soft low knock
+const chime=()=>[196,247,294,392].forEach((f,i)=>{ tone(f,1.6,.11,'sine',i*.12); tone(f/2,1.8,.05,'sine',i*.12); });
+
+/* ---- renderer, scene, light ---- */
+let renderer;
+try{ renderer=new THREE.WebGLRenderer({antialias:true}); }catch(e){ msg.textContent='This phone cannot show 3D. The flat version would be used instead.'; throw e; }
+renderer.setPixelRatio(Math.min(2,devicePixelRatio||1));
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.05;
+stage.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(30,1,4,60);
+scene.add(new THREE.HemisphereLight(0xFFF4E2,0x6B4A2E,1.15));
+const sun=new THREE.DirectionalLight(0xFFE6C2,2.3); sun.position.set(-5,12,2); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048); Object.assign(sun.shadow.camera,{left:-9,right:9,top:9,bottom:-9,near:1,far:30});
+sun.shadow.bias=-0.0004; sun.shadow.normalBias=0.02; sun.target.position.set(0,0,4); scene.add(sun,sun.target);
+
+/* ---- the table: a real wooden deck texture ---- */
+const loader=new THREE.TextureLoader(), maxAniso=renderer.capabilities.getMaxAnisotropy();
+function woodTex(n,srgb){ const t=loader.load(TEX(n),()=>dirty=true); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(7.4,7.4); t.anisotropy=maxAniso; if(srgb) t.colorSpace=THREE.SRGBColorSpace; return t; }
+const table=new THREE.Mesh(new THREE.PlaneGeometry(60,60),
+  new THREE.MeshStandardMaterial({map:woodTex('diff',true), normalMap:woodTex('nor_gl'), roughnessMap:woodTex('rough'), roughness:1, color:0xFFF1DE}));
+table.rotation.x=-Math.PI/2; table.position.set(0,0,12); table.receiveShadow=true; scene.add(table);
+
+/* ---- the puzzle tray: a shallow tray with a raised wooden edge (Lance 12/1: the plain board read as
+   "a piece of paper"). Its floor shows faint outlines of all 36 piece shapes, like the printed guide on
+   a real jigsaw board, so you can see where pieces go without seeing any of the answer. ---- */
+const GAP=0.06, RIM=0.2, RIMH=0.2;
+const slab=new THREE.Mesh(new THREE.BoxGeometry(BW+2*GAP,MAT,BH+2*GAP), new THREE.MeshStandardMaterial({color:0xE4D6BC, roughness:.95}));
+slab.position.set(0,MAT/2,BH/2); slab.receiveShadow=true; scene.add(slab);
+const floorMat=new THREE.MeshStandardMaterial({roughness:.95});
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(BW,BH), floorMat); floor.rotation.x=-Math.PI/2; floor.position.set(0,MAT+0.001,BH/2); floor.receiveShadow=true; scene.add(floor);
+function rimWood(rx,ry,rot){ const t=loader.load(TEX('diff'),()=>dirty=true); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx,ry); t.rotation=rot||0; t.anisotropy=maxAniso; t.colorSpace=THREE.SRGBColorSpace; return t; }
+{ const ow=BW+2*GAP+2*RIM, oh=BH+2*GAP+2*RIM, across=new THREE.MeshStandardMaterial({map:rimWood(ow/8,.6), roughness:.7, color:0xFFE6CC}),
+    down=new THREE.MeshStandardMaterial({map:rimWood(oh/8,.6,Math.PI/2), roughness:.7, color:0xFFE6CC});
+  const bar=(w,d,x,z,m)=>{ const b=new THREE.Mesh(new THREE.BoxGeometry(w,RIMH,d),m); b.position.set(x,RIMH/2,z); b.castShadow=b.receiveShadow=true; scene.add(b); };
+  bar(ow,RIM,0,-GAP-RIM/2,across); bar(ow,RIM,0,BH+GAP+RIM/2,across);
+  bar(RIM,BH+2*GAP,-BW/2-GAP-RIM/2,BH/2,down); bar(RIM,BH+2*GAP,BW/2+GAP+RIM/2,BH/2,down); }
+function trayGuide(Hs,Vs){   // the faint piece outlines on the tray floor
+  const S=220, w=Math.round(BW*S), h=Math.round(BH*S), cv=document.createElement('canvas'); cv.width=w; cv.height=h; const f=cv.getContext('2d');
+  f.fillStyle='#E4D6BC'; f.fillRect(0,0,w,h);
+  f.strokeStyle='rgba(110,78,40,.55)'; f.lineWidth=3.5; f.lineJoin='round';
+  const path=segs=>{ for(const s of segs){ if(s[0]==='L') f.lineTo(s[1][0]*S,s[1][1]*S); else f.bezierCurveTo(s[1][0]*S,s[1][1]*S,s[2][0]*S,s[2][1]*S,s[3][0]*S,s[3][1]*S); } };
+  f.beginPath();
+  for(let r=0;r<R-1;r++) for(let c=0;c<C;c++){ const y=(r+1)*PH; f.moveTo(c*PW*S,y*S); path(edgePts(c*PW,y,(c+1)*PW,y,-Hs[r][c])); }   // the cuts between rows
+  for(let r=0;r<R;r++) for(let c=0;c<C-1;c++){ const x=(c+1)*PW; f.moveTo(x*S,r*PH*S); path(edgePts(x,r*PH,x,(r+1)*PH,Vs[r][c])); } // the cuts between columns
+  f.stroke();
+  if(floorMat.map) floorMat.map.dispose(); const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=maxAniso; floorMat.map=t; floorMat.needsUpdate=true;
+}
+
+/* ---- the picture: Ruth's answer on a note card, in handwriting ---- */
+function cardTexture(){
+  const S=270, w=Math.round(BW*S), h=Math.round(BH*S), cv=document.createElement('canvas'); cv.width=w; cv.height=h; const f=cv.getContext('2d');
+  const gr=f.createLinearGradient(0,0,0,h); gr.addColorStop(0,'#FFFDF6'); gr.addColorStop(1,'#F5E8D0'); f.fillStyle=gr; f.fillRect(0,0,w,h);
+  f.strokeStyle='rgba(120,150,190,.28)'; f.lineWidth=3; for(let y=h*0.30;y<h;y+=h*0.115){ f.beginPath(); f.moveTo(0,y); f.lineTo(w,y); f.stroke(); }
+  f.strokeStyle='rgba(214,90,80,.4)'; f.beginPath(); f.moveTo(w*0.12,0); f.lineTo(w*0.12,h); f.stroke();
+  f.fillStyle='#6B6580'; f.font=`700 ${Math.round(h*0.07)}px "Atkinson Hyperlegible"`; f.fillText(LABEL, w*0.17, h*0.17);
+  // The handwriting is as big as fits (its longest line 92% of the card's width), so each piece carries only a
+  // letter or two and no single piece gives the answer away (Lance 12/1: "i could basically read the word blueberry").
+  // Any answer: one line for one word, otherwise split into 2 (or, for a long answer, 3) lines that are as
+  // even as they can be, then the biggest size that fits the card.
+  f.fillStyle='#2A2457'; f.textAlign='center'; f.font='600 100px Caveat';
+  const words=ANSWER.trim().split(/\s+/), W=t=>f.measureText(t).width, top=h*0.27, bot=h*0.97;
+  let best=null;
+  for(let n=1;n<=Math.min(3,words.length);n++){
+    const splits=n===1?[[words.join(' ')]]:n===2?words.slice(1).map((_,i)=>[words.slice(0,i+1).join(' '),words.slice(i+1).join(' ')])
+      :words.slice(1,-1).flatMap((_,i)=>words.slice(i+2).map((__,j)=>[words.slice(0,i+1).join(' '),words.slice(i+1,i+2+j).join(' '),words.slice(i+2+j).join(' ')]));
+    for(const lines of splits){ const wid=Math.max(...lines.map(W)), fs=Math.min(h*0.36, 100*w*0.92/wid, (bot-top)/(lines.length*0.92));
+      // a clearly bigger size wins; at the same size and line count, the most even lines win
+      if(!best||fs>best.fs*1.08||(fs>=best.fs*0.999&&lines.length===best.lines.length&&wid<best.wid)) best={fs,lines,wid}; } }
+  const fs=Math.round(best.fs), lh=fs*0.92, y0=(top+bot)/2-lh*best.lines.length/2+lh*0.8; f.font=`600 ${fs}px Caveat`;
+  best.lines.forEach((l,i)=>f.fillText(l, w*0.5, y0+i*lh));
+  const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=maxAniso; return t;
+}
+
+/* ---- pieces ---- */
+let pieces=[], placed=0, moves=0, dirty=true, ending=null, held=null, cardMat, sideMat;
+function edgePts(x0,y0,x1,y1,s){ // the same knob curve as the flat mockup, in board units (y down)
+  const L=Math.hypot(x1-x0,y1-y0), dx=(x1-x0)/L, dy=(y1-y0)/L, nx=dy, ny=-dx, P=(u,v)=>[x0+dx*u*L+nx*v*TAB*s, y0+dy*u*L+ny*v*TAB*s];
+  return s ? [['L',P(.36,0)],['B',P(.44,0),P(.30,1),P(.5,1)],['B',P(.70,1),P(.56,0),P(.64,0)],['L',[x1,y1]]] : [['L',[x1,y1]]];
+}
+const toShape=([x,y])=>[x-BW/2,-y];   // board units -> shape units (flipped so it lies flat after turning)
+function inkIn(r,c){   // how much writing sits on this piece's part of the card
+  const cv=cardMat.map.image, sx=cv.width/C, sy=cv.height/R, d=cv.getContext('2d').getImageData(Math.round(c*sx),Math.round(r*sy),Math.round(sx),Math.round(sy)).data;
+  let n=0; for(let i=0;i<d.length;i+=16) if(d[i]<140 && d[i+1]<140) n++; return n;
+}
+function build(){
+  for(const p of pieces){ p.mesh.removeFromParent(); p.mesh.geometry.dispose(); }
+  if(held){ scene.remove(held); held=null; }
+  pieces=[]; placed=0; moves=0; tweens.length=0;
+  const Hs=[...Array(R-1)].map(()=>[...Array(C)].map(()=>Math.random()<.5?1:-1)), Vs=[...Array(R)].map(()=>[...Array(C-1)].map(()=>Math.random()<.5?1:-1));
+  trayGuide(Hs,Vs);
+  for(let r=0;r<R;r++) for(let c=0;c<C;c++){
+    const x0=c*PW, y0=r*PH, x1=x0+PW, y1=y0+PH;
+    const top=r?-Hs[r-1][c]:0, bot=r<R-1?Hs[r][c]:0, lef=c?-Vs[r][c-1]:0, rig=c<C-1?Vs[r][c]:0;
+    const segs=[...edgePts(x0,y0,x1,y0,top),...edgePts(x1,y0,x1,y1,rig),...edgePts(x1,y1,x0,y1,bot),...edgePts(x0,y1,x0,y0,lef)];
+    const sh=new THREE.Shape(); sh.moveTo(...toShape([x0,y0]));
+    for(const s of segs){ if(s[0]==='L') sh.lineTo(...toShape(s[1])); else sh.bezierCurveTo(...toShape(s[1]),...toShape(s[2]),...toShape(s[3])); }
+    const g=new THREE.ExtrudeGeometry(sh,{depth:T, curveSegments:7, bevelEnabled:true, bevelThickness:.014, bevelSize:.014, bevelOffset:-.014, bevelSegments:2});
+    // the picture maps straight onto the face by where each point sits on the board
+    const pos=g.attributes.position, uv=g.attributes.uv; for(let i=0;i<pos.count;i++) uv.setXY(i,(pos.getX(i)+BW/2)/BW, 1+pos.getY(i)/BH);
+    g.rotateX(-Math.PI/2);                       // lie flat: thickness now points up
+    const cx=x0+PW/2-BW/2, cz=y0+PH/2; g.translate(-cx,0.014,-cz);
+    const mesh=new THREE.Mesh(g,[cardMat,sideMat]); mesh.castShadow=mesh.receiveShadow=true; scene.add(mesh);
+    const pts=sh.getPoints(5).map(v=>[v.x-cx, -v.y-cz]);    // outline in table x/z around the piece's middle
+    const xs=pts.map(q=>q[0]), zs=pts.map(q=>q[1]);
+    const P={mesh, tx:cx, tz:cz, set:false, base:0, pts, i:r*C+c, ink:inkIn(r,c), x0:Math.min(...xs), x1:Math.max(...xs), z0:Math.min(...zs), z1:Math.max(...zs)}; mesh.userData.P=P; pieces.push(P);
+  }
+  scatter(); stat.hidden=false; stat.textContent=`0 of ${R*C} pieces in place`; dirty=true;
+}
+
+/* ---- camera: fixed, tipped a little so the pieces read as thick; fits the board + the loose pieces ---- */
+let trayZ0=BH+0.62, trayZ1=11, trayX=3.4, trayCols=6, trayRows=6;
+const ray=new THREE.Raycaster(), groundY=new THREE.Plane(new THREE.Vector3(0,1,0),0), hitV=new THREE.Vector3();
+function groundAt(nx,ny,y){ ray.setFromCamera({x:nx,y:ny},camera); const pl=new THREE.Plane(new THREE.Vector3(0,1,0),-(y||0)); return ray.ray.intersectPlane(pl,new THREE.Vector3()); }
+function fit(){
+  const w=stage.clientWidth, h=stage.clientHeight; renderer.setSize(w,h,false); camera.aspect=w/h;
+  // Start close and back the camera off just until (1) the tray fills the screen's width and (2) the
+  // loose pieces have room below it (they may overlap a little, like a real pile). On a wide screen
+  // more pieces fit in each row, so fewer rows are needed.
+  const tilt=THREE.MathUtils.degToRad(32), foot=PH+2*TAB, edge=new THREE.Vector3(BW/2+GAP+RIM, RIMH, BH+GAP+RIM); let dist=6;
+  for(let k=0;k<120;k++){
+    camera.position.set(0, Math.cos(tilt)*dist, Math.sin(tilt)*dist); camera.lookAt(0,0,0); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    const topHit=groundAt(0,.93); camera.position.z+=-0.55-topHit.z; camera.updateMatrixWorld();   // tray's top edge near the top of the screen
+    const trayFits=edge.clone().project(camera).x<=0.97;                                          // tray's near corner inside the screen
+    const bl=groundAt(-.97,-.80), half=Math.abs(bl.x)-0.05;                                       // the narrowest view is at the bottom
+    const cols=Math.max(3,Math.min(9,Math.floor((2*half-PW-2*TAB)/(PW+0.3))+1)), rows=Math.ceil(R*C/cols);
+    if(trayFits && bl.z>=trayZ0+(rows-1)*foot*0.8+foot){ trayZ1=bl.z; trayX=half; trayCols=cols; trayRows=rows; break; }
+    dist*=1.02;
+  }
+  dirty=true;
+}
+
+/* ---- the pieces start in one small, messy pile below the tray (Lance 12/1: "the pieces should be in a small
+   pile that they can spread on their own"), each turned a little at random. A piece straightens as you pick it
+   up, so it always goes in the right way round. ---- */
+function inPoly(x,z,pts){ let c=false; for(let i=0,j=pts.length-1;i<pts.length;j=i++){ const [xi,zi]=pts[i],[xj,zj]=pts[j];
+  if(((zi>z)!==(zj>z)) && x<(xj-xi)*(z-zi)/(zj-zi)+xi) c=!c; } return c; }
+const REACH=2*Math.hypot(PW/2+TAB,PH/2+TAB);
+function wpts(P){ const m=P.mesh.position, a=P.mesh.rotation.y, c=Math.cos(a), s=Math.sin(a); return P.pts.map(([x,z])=>[m.x+x*c+z*s, m.z-x*s+z*c]); }
+function overlaps(A,B){ const a=A.mesh.position, b=B.mesh.position; if(Math.hypot(a.x-b.x,a.z-b.z)>REACH) return false;
+  const pa=wpts(A), pb=wpts(B); return pa.some(([x,z])=>inPoly(x,z,pb)) || pb.some(([x,z])=>inPoly(x,z,pa)); }
+function scatter(){
+  // Lance 12/1: "a little less piled up" and "make sure the solution isn't easy. i could basically read the word
+  // blueberry in the pile". So: the pile is built in loose layers (pieces in one layer never overlap each other,
+  // so it stays a few pieces deep), the pieces with the most writing go in at the BOTTOM, and every piece lies
+  // turned any which way, so the words can't be read off the pile. A piece straightens itself when picked up.
+  const cz=trayZ0+2.3, rx=2.1, rz=1.5;   // just below the tray (clear of its edge), with open table around it to spread on
+  const most=Math.max(1,...pieces.map(P=>P.ink));
+  let pending=pieces.slice().sort((a,b)=>(b.ink/most+Math.random()*.25)-(a.ink/most+Math.random()*.25)), layer=0;
+  while(pending.length){ const here=[], next=[];
+    for(const P of pending){ let ok=false;
+      for(let t=0;t<40 && !ok;t++){ const a=Math.random()*Math.PI*2, r=Math.sqrt(Math.random());
+        P.mesh.position.set(Math.cos(a)*r*rx, 0, cz+Math.sin(a)*r*rz); P.mesh.rotation.set(0,THREE.MathUtils.degToRad(40+Math.random()*280),0);   // never close to upright (more than 40 degrees off)
+        ok=!here.some(Q=>overlaps(P,Q)); }
+      if(ok){ here.push(P); P.base=layer*(T+0.03); P.order=layer+Math.random(); } else next.push(P); }
+    pending=next; layer++; }
+  // Lance 12/1: "keep the pile just a little messy, like what i did on the right there" (the pile after a few
+  // finger sweeps). So the game sweeps it for you before you start: same pieces, same turns, loosely spread
+  // with some overlap. Sweeping still works if you want to move pieces aside.
+  const cz0=pieces.reduce((t,P)=>t+P.mesh.position.z,0)/pieces.length;
+  for(const [x0,z0,x1,z1] of [[0,cz0+3.2,0,cz0-1.2],[-2.6,cz0,2.6,cz0],[-1.2,cz0+3.2,-1.2,cz0-1],[1.2,cz0+3.2,1.2,cz0-1]]){
+    sweep=new THREE.Vector3(x0,0,z0); for(let i=1;i<=24;i++) sweepTo(new THREE.Vector3(x0+(x1-x0)*i/24,0,z0+(z1-z0)*i/24)); sweep=null; }
+  tweens.length=0; settle(true);
+}
+
+// Lance 12/1 (screenshot): a piece let go over the tray's edge sank into the wooden rim. Now a piece is
+// never left on the rim: let go beside the tray or over its top or side edge, it slides fully inside and
+// rests on the tray floor (on top of any pieces already there); let go below the tray, it slides clear of
+// the bottom edge onto the table. Either way it stays on screen.
+const IN={x0:-BW/2-GAP, x1:BW/2+GAP, z0:-GAP, z1:BH+GAP}, OUT={x0:IN.x0-RIM, x1:IN.x1+RIM, z0:IN.z0-RIM, z1:IN.z1+RIM};
+const inTray=P=>{ const m=P.mesh.position; return m.x>IN.x0 && m.x<IN.x1 && m.z>IN.z0 && m.z<IN.z1; };
+function fitSpot(P,x,z){
+  const g=.02;
+  // beside the tray (or over its top or side edge): slide fully inside, onto the tray floor
+  if(z<IN.z1 && x+P.x1>OUT.x0 && x+P.x0<OUT.x1) return [Math.min(Math.max(x,IN.x0-P.x0+g),IN.x1-P.x1-g), Math.min(Math.max(z,IN.z0-P.z0+g),IN.z1-P.z1-g)];
+  // below the tray: clear its bottom edge, and stay on screen
+  const w=trayX+.05;
+  return [Math.min(Math.max(x,-w-P.x0),w-P.x1), Math.min(Math.max(z,OUT.z1-P.z0+g),trayZ1+.3-P.z1)];
+}
+// Loose pieces rest on the table, on the tray floor, or on whatever piece they overlap.
+function settle(now){
+  const loose=pieces.filter(P=>!P.set && P!==drag).sort((a,b)=>a.base-b.base || (a.order||0)-(b.order||0)), done=pieces.filter(P=>P.set);
+  for(const P of loose){ let y=inTray(P)?MAT:0; for(const Q of done) if(overlaps(P,Q)) y=Math.max(y,(Q.set?MAT:Q.base)+T+0.03); P.base=y; done.push(P);
+    if(now) P.mesh.position.y=y; else if(Math.abs(P.mesh.position.y-y)>.001) tween(P.mesh.position,{y},220); }
+}
+
+/* ---- tiny tween helper; the scene only redraws while something moves ---- */
+const tweens=[];
+function tween(obj,to,ms,ease,done){ const from={}; for(const k in to) from[k]=obj[k]; for(let i=tweens.length-1;i>=0;i--) if(tweens[i].obj===obj) tweens.splice(i,1);
+  tweens.push({obj,from,to,t0:performance.now(),ms:reduce?Math.min(ms,120):ms,ease:ease||(t=>1-Math.pow(1-t,3)),done}); }
+function frame(now){
+  for(let i=tweens.length-1;i>=0;i--){ const w=tweens[i], t=Math.min(1,(now-w.t0)/w.ms), e=w.ease(t);
+    for(const k in w.to) w.obj[k]=w.from[k]+(w.to[k]-w.from[k])*e; dirty=true; if(t>=1){ tweens.splice(i,1); w.done&&w.done(); } }
+  if(drag){ // lean the piece into the way it is being moved, easing back when it stops
+    const m=drag.mesh, k=reduce?0:1; m.rotation.z+=((-vel.x*0.06*k)-m.rotation.z)*.25; m.rotation.x+=((vel.z*0.06*k)-m.rotation.x)*.25;
+    // a gentle lean, so the lower held piece never dips into the tray's edge
+    m.rotation.z=THREE.MathUtils.clamp(m.rotation.z,-.18,.18); m.rotation.x=THREE.MathUtils.clamp(m.rotation.x,-.18,.18); vel.multiplyScalar(.85); dirty=true; }
+  if(dirty){ renderer.render(scene,camera); dirty=false; }
+  requestAnimationFrame(frame);
+}
+
+/* ---- dragging ---- */
+let drag=null, sweep=null, holdY=LIFT, grab=new THREE.Vector3(), vel=new THREE.Vector3(), last=null;
+function ndc(e){ const r=renderer.domElement.getBoundingClientRect(); return {x:((e.clientX-r.left)/r.width)*2-1, y:-((e.clientY-r.top)/r.height)*2+1}; }
+renderer.domElement.addEventListener('pointerdown',e=>{
+  if(drag||ending) return; ray.setFromCamera(ndc(e),camera);
+  const hit=ray.intersectObjects(pieces.filter(P=>!P.set).map(P=>P.mesh))[0];
+  if(!hit){ const g0=groundAt(ndc(e).x,ndc(e).y,T); if(g0 && g0.z>OUT.z1){ sweep=g0; try{ renderer.domElement.setPointerCapture(e.pointerId); }catch(_){} } return; }
+  drag=hit.object.userData.P; try{ renderer.domElement.setPointerCapture(e.pointerId); }catch(_){}
+  // hold it a little above the highest loose piece (just LIFT once the pile is spread out)
+  holdY=Math.max(LIFT, ...pieces.filter(Q=>!Q.set&&Q!==drag).map(Q=>Q.base+T+0.22));
+  const m=drag.mesh, at=groundAt(ndc(e).x,ndc(e).y,holdY+T); grab.set(m.position.x-at.x,0,m.position.z-at.z); last=at; vel.set(0,0,0);
+  m.rotation.y=Math.atan2(Math.sin(m.rotation.y),Math.cos(m.rotation.y)); tween(m.position,{y:holdY},170); tween(m.rotation,{y:0},260); settle(); tone(220,.06,.05);
+});
+renderer.domElement.addEventListener('pointermove',e=>{
+  if(sweep){ sweepTo(groundAt(ndc(e).x,ndc(e).y,T)); return; }
+  if(!drag) return; const at=groundAt(ndc(e).x,ndc(e).y,holdY+T); if(!at) return;
+  const m=drag.mesh; m.position.x=THREE.MathUtils.clamp(at.x+grab.x,-BW/2-.6,BW/2+.6); m.position.z=THREE.MathUtils.clamp(at.z+grab.z,-.3,trayZ1+.4);
+  vel.x+= (at.x-last.x)*8; vel.z+=(at.z-last.z)*8; last=at; dirty=true;
+});
+function drop(){
+  if(!drag) return; const P=drag, m=P.mesh; drag=null; moves++;
+  tween(m.rotation,{x:0,y:0,z:0},180);
+  if(Math.hypot(m.position.x-P.tx, m.position.z-P.tz)<0.32){
+    P.set=true; tween(m.position,{x:P.tx,z:P.tz,y:MAT},200,null,()=>{ tock(140);
+      placed++; tone(196*Math.pow(2,[0,2,4,7,9,12][(placed-1)%6]/12),.45,.09,'sine',.03);
+      stat.textContent=`${placed} of ${R*C} pieces in place`; if(placed===R*C) finish(); });
+  } else { const [nx,nz]=fitSpot(P,m.position.x,m.position.z), ox=m.position.x, oz=m.position.z;
+    // work out where it will rest: it lands ON TOP of whatever is already there (Lance 12/1: pieces "fall through
+    // each other when i place them back on the pile"; it used to be sorted under the pile and sink into it)
+    P.base=1e3; P.order=1e3; m.position.x=nx; m.position.z=nz; settle(); m.position.x=ox; m.position.z=oz;
+    tween(m.position,{x:nx,z:nz,y:P.base},220,null,()=>tock(150)); return; }
+  settle();
+}
+// Sweeping the pile (Lance 12/1: "someone can spread the pile with a finger"): start a drag on open table and run
+// it through the pile. The finger parts the pile: every loose piece it reaches is pushed out to the side of its
+// path (and a little forward), so each sweep clears a lane and spreads the pieces out.
+function sweepTo(p){
+  if(!p) return; const dx=p.x-sweep.x, dz=p.z-sweep.z, len=Math.hypot(dx,dz); if(len<.005) return; let moved=false;
+  const R=.9, xMax=trayX-.7, zMin=OUT.z1+.95, zMax=trayZ1-.1, ux=dx/len, uz=dz/len;
+  for(const P of pieces){ if(P.set) continue; const m=P.mesh.position; let ox=m.x-p.x, oz=m.z-p.z; const d=Math.hypot(ox,oz);
+    if(d>=R) continue;
+    const side=ox*-uz+oz*ux, sx=side>=0?-uz:uz, sz=side>=0?ux:-ux;   // out to whichever side of the path it is on
+    const push=(R-d)*.9;
+    m.x=THREE.MathUtils.clamp(m.x+sx*push+dx*.3,-xMax,xMax); m.z=THREE.MathUtils.clamp(m.z+sz*push+dz*.3,zMin,zMax); moved=true; }
+  if(moved){   // pieces near the finger slide apart from each other instead of climbing on top of each other
+    const near=pieces.filter(P=>!P.set && Math.hypot(P.mesh.position.x-p.x,P.mesh.position.z-p.z)<2.2), D=1.35;
+    for(let it=0;it<4;it++) for(const A of near) for(const B of pieces){ if(B===A||B.set) continue; const a=A.mesh.position, b=B.mesh.position;
+      const ox=a.x-b.x, oz=a.z-b.z, d=Math.hypot(ox,oz)||.01; if(d>=D) continue; const k=(D-d)*.35/d;
+      a.x=THREE.MathUtils.clamp(a.x+ox*k,-xMax,xMax); a.z=THREE.MathUtils.clamp(a.z+oz*k,zMin,zMax);
+      b.x=THREE.MathUtils.clamp(b.x-ox*k,-xMax,xMax); b.z=THREE.MathUtils.clamp(b.z-oz*k,zMin,zMax); }
+    settle(); dirty=true; }
+  sweep=p;
+}
+function release(){ if(sweep){ sweep=null; settle(); return; } drop(); }
+renderer.domElement.addEventListener('pointerup',release); renderer.domElement.addEventListener('pointercancel',release);
+
+/* ---- the finish (Lance 12/1, "build the new ending"): the prize is the note itself. When the last piece
+   goes in, the finished card lifts out of the tray and turns to face you until it fills the screen, like
+   picking Ruth's note up off the table, with a low warm chord. Underneath: what she wrote, in plain type
+   too, and "Send one back". No score. The camera never moves; only the card does. ---- */
+function finish(){
+  setTimeout(()=>{
+    held=new THREE.Group(); held.position.set(0,MAT,BH/2); scene.add(held); held.updateMatrixWorld();
+    pieces.forEach(P=>held.attach(P.mesh));   // the 18 pieces now move as one card
+    const tilt=THREE.MathUtils.degToRad(32), vt=Math.tan(THREE.MathUtils.degToRad(camera.fov/2)), ht=vt*camera.aspect;
+    // as big as fits in the space the words leave: above them on an upright phone, to their left sideways
+    const W=stage.clientWidth, H=stage.clientHeight, side=W>H*1.2, room=Math.max(.3,(H-250)/H);
+    const wF=side?.4:.92, hF=side?.85:room*.9, cx=side?-.5:0, cy=side?0:1-room;
+    const d=Math.max(BW/(wF*2*ht), BH/(hF*2*vt));
+    ray.setFromCamera({x:cx,y:cy},camera); const fwd=new THREE.Vector3(); camera.getWorldDirection(fwd);
+    const to=camera.position.clone().add(ray.ray.direction.clone().multiplyScalar(d/ray.ray.direction.dot(fwd)));
+    const io=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+    tween(held.position,{y:MAT+0.6},420,null,()=>{             // first it lifts out of the tray...
+      tween(held.position,{x:to.x,y:to.y,z:to.z},1150,io);       // ...then comes up to you
+      tween(held.rotation,{x:tilt},1150,io); });
+    chime();
+  },300);
+  setTimeout(()=>{ stat.hidden=true;
+    ending=document.createElement('div'); ending.className='end'+(stage.clientWidth>stage.clientHeight*1.2?' side':'');
+    ending.innerHTML=`<div class="who">${esc(WHO)} wrote</div><div class="ans">${esc(ANSWER)}</div>
+      <button class="btn btn-amber" id="sendback">${esc(REPLY)}</button><button class="btn btn-plain" id="again">Play another</button>`;
+    stage.appendChild(ending);
+    ending.querySelector('#again').onclick=()=>parent.postMessage({type:'again'},'*');
+    ending.querySelector('#sendback').onclick=()=>parent.postMessage({type:'reply'},'*');
+  },1900);
+}
+
+addEventListener('resize',()=>{ fit(); });
+await document.fonts.load('600 40px Caveat').catch(()=>{}); await document.fonts.load('700 14px "Atkinson Hyperlegible"').catch(()=>{});
+sideMat=new THREE.MeshStandardMaterial({color:0xC9B894, roughness:.92});
+fit(); requestAnimationFrame(frame);
+// The app hands over the answer; each new one (Play another) starts a fresh puzzle.
+function start(d){
+  WHO=d.who||''; ANSWER=String(d.answer||''); LABEL=d.label||''; REPLY=d.reply||REPLY;
+  document.getElementById('q').textContent=d.q||'';
+  document.getElementById('how').textContent=`Drag the pieces onto the board to put ${WHO}'s answer together.`;
+  if(ending){ ending.remove(); ending=null; }
+  if(cardMat){ cardMat.map.dispose(); cardMat.dispose(); }
+  cardMat=new THREE.MeshStandardMaterial({map:cardTexture(), roughness:.78});
+  build(); if(msg.isConnected) msg.remove();
+}
+addEventListener('message',e=>{ if(e.source!==parent) return; const d=e.data||{};
+  if(d.theme) document.body.dataset.theme=d.theme;
+  if(d.type==='sound') SOUND=!!d.on;
+  if(d.type==='init'){ SOUND=d.sound!==false; start(d); } });
+parent.postMessage({type:'ready'},'*');
+// testing only: #lift shows a piece held up, #done shows the finished card
+if(location.hash&&parent===window) start({who:'Ruth',q:"What was Ruth's first job?",label:'First job',answer:'Blueberry raker'});
+if(location.hash==='#lift'){ const P=pieces[14]; P.mesh.position.set(1.2,LIFT,BH+1.2); P.mesh.rotation.set(.12,0,-.15); dirty=true; }
+if(location.hash==='#half'){ pieces.forEach((P,i)=>{ if((i+Math.floor(i/C))%2===0){ P.set=true; P.mesh.position.set(P.tx,MAT,P.tz); P.mesh.rotation.set(0,0,0); } }); settle(true); dirty=true; }
+if(location.hash==='#done'){ pieces.forEach(P=>{ P.set=true; P.mesh.position.set(P.tx,MAT,P.tz); P.mesh.rotation.set(0,0,0); }); placed=R*C; moves=41; dirty=true; finish(); }
+window.__jz={pieces, get list(){return pieces;}, camera, THREE, drop, scene, overlaps};   // testing only
+</script>
+</body>
+</html>

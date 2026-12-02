@@ -1,6 +1,6 @@
 /* Porch Puzzler service worker. Offline-first for the app shell.
    No analytics, no network beyond Google Fonts. Bump CACHE on each release. */
-const CACHE = 'twoofus-v117';
+const CACHE = 'twoofus-v118';
 const SHELL = [
   './',
   './index.html',
@@ -8,7 +8,13 @@ const SHELL = [
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './apple-touch-icon-180.png'
+  './apple-touch-icon-180.png',
+  // the Puzzle game (r39): its page, Three.js and the wood textures, so it plays offline too
+  './puzzle.html',
+  './lib/three.module.min.js',
+  './tex/old_wood_floor_diff_1k.jpg',
+  './tex/old_wood_floor_nor_gl_1k.jpg',
+  './tex/old_wood_floor_rough_1k.jpg'
 ];
 
 self.addEventListener('install', e => {
@@ -34,7 +40,9 @@ self.addEventListener('fetch', e => {
   if (req.mode === 'navigate') {
     // cache:'no-cache' = always ask the server whether the page changed (a quick check),
     // so a new release shows on the next open instead of up to 10 minutes later.
-    e.respondWith(fetch(req.url, {cache:'no-cache', credentials:'same-origin'}).catch(() => caches.match('./index.html')));
+    // Offline: the page itself if it is cached (puzzle.html opens in a frame), else the app.
+    e.respondWith(fetch(req.url, {cache:'no-cache', credentials:'same-origin'})
+      .catch(() => caches.match(req, {ignoreSearch:true}).then(hit => hit || caches.match('./index.html'))));
     return;
   }
 

@@ -159,6 +159,7 @@
   .xwd{position:fixed; inset:0; z-index:40; display:flex; flex-direction:column; background:var(--linen);
     padding-top:env(safe-area-inset-top); height:100%; height:100dvh;}
   .xwd button, .kbdock button{width:auto; min-height:0; transition:none;}
+  .pz-frame{flex:1 1 auto; width:100%; border:0; display:block; background:#7a5636;}
   .xwd button:hover, .xwd button:active{transform:none;}
   .xwd-top{flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; padding:4px 10px 2px;}
   .xwd-who{font-size:.9rem; color:var(--muted); font-weight:700;}
@@ -918,6 +919,9 @@ const GAMES = [
   { id:'crossword',  name:'Crossword',                    featured:true, kind:'game',
     blurb:'',
     canPlay:p=>wordAnswers(p).length>=5,             render:scrCrossword,  reset:()=>{ XW=null; } },
+  { id:'puzzle',     name:'Puzzle',                       kind:'game',
+    blurb:'',
+    canPlay:p=>answeredCount(p)>=1 && hasGL(),       render:scrPuzzle,     reset:()=>{ PZ=null; } },
   { id:'quiz',       name:'Quiz',                         kind:'game',
     blurb:'',
     canPlay:p=>answeredCount(p)>=3,                  render:scrQuiz,       reset:()=>{ QZ=null; } },
@@ -953,7 +957,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) applyThe
 window.addEventListener('focus',applyTheme);
 const TOPBAR_SCREENS=new Set(['home','received','themmenu','done']);
 // r33 (Lance: "no way to adjust sound once crossword starts"): the games get the sound button too.
-const SOUND_SCREENS=new Set(['crossword','quiz']);
+const SOUND_SCREENS=new Set(['crossword','quiz','puzzle']);
 const soundBtnHTML=()=>{ const so=soundBtn(); return `<button class="tb-icon" id="tbsound" aria-label="${so.label}">${so.html}</button>`; };
 function wireSound(){ const ts=document.getElementById('tbsound'); if(ts) ts.onclick=()=>{ SOUND_ON=!SOUND_ON; const b=soundBtn(); ts.innerHTML=b.html; ts.setAttribute('aria-label',b.label);
     if(SOUND_ON) letterTick(); else { try{ if(navigator.audioSession) navigator.audioSession.type='auto'; }catch(e){} } }; }
@@ -1329,6 +1333,42 @@ function quizAsk(p){
     <div class="stack" style="margin-top:20px"><button class="btn-amber" id="back">Back to games</button></div>`;
   document.getElementById('back').onclick=()=>{ QZ=null; resetGames(); gameBack(p); };
 }
+
+/* ---------- PUZZLE (r39) ----------
+   Lance 12/1: "add the version we've been working on" = the 3D jigsaw. One of their answers, exactly as they
+   wrote it, on a note card cut into 18 pieces; "Play another" moves on to the next answer (shuffled, every
+   answer once before any repeats). The 3D game lives in puzzle.html (Three.js + wood textures bundled in
+   lib/ and tex/), shown here in a frame under the app's own top row. The answer goes to it by postMessage,
+   never in the address, so it never reaches a server. Phones that cannot draw 3D don't list the game. */
+let PZ=null, _gl=null;
+function hasGL(){ if(_gl===null){ try{ const c=document.createElement('canvas'); _gl=!!(c.getContext('webgl2')||c.getContext('webgl')); }catch(e){ _gl=false; } } return _gl; }
+// "What was their first job?" -> "What was Ruth's first job?"
+function pzAsk(q,nm){ return (CROSSWORD_CLUES[q.id]||q.ask).replace(/\bdo they\b/g,'does '+nm).replace(/\bare they\b/g,'is '+nm)
+  .replace(/\bthey've\b/g,nm+' has').replace(/\btheir\b/g,nm+"'s").replace(/\bthey\b/g,nm).replace(/\bthem\b/g,nm); }
+function pzSend(msg){ const f=document.getElementById('pzframe'); if(f&&f.contentWindow) f.contentWindow.postMessage(msg,'*'); }
+function pzInit(){
+  const p=PZ.for, nm=getName(p), q=PZ.bag[PZ.i%PZ.bag.length];
+  pzSend({type:'init', who:nm, q:pzAsk(q,nm), label:q.label, answer:getAns(p)[q.id], sound:SOUND_ON, theme:theme(),
+    reply:S.sample?'Make your own':`Make one for ${nm}`});
+}
+function scrPuzzle(){
+  const p=S.game.target;
+  if(!PZ||PZ.for!==p){ const bag=QUESTIONS.filter(q=>getAns(p)[q.id]); for(let i=bag.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [bag[i],bag[j]]=[bag[j],bag[i]]; }
+    PZ={for:p, bag, i:0}; }
+  app.innerHTML=`<div class="xwd pzw">
+    <div class="xwd-top"><button class="xwd-link" id="back">&lsaquo; Games</button><span class="xwd-who">${esc(getName(p))}</span>${soundBtnHTML()}</div>
+    <iframe id="pzframe" class="pz-frame" src="puzzle.html" title="Puzzle"></iframe></div>`;
+  wireSound();
+  const ts=document.getElementById('tbsound'); if(ts){ const was=ts.onclick; ts.onclick=()=>{ was&&was(); pzSend({type:'sound', on:SOUND_ON}); }; }
+  document.getElementById('back').onclick=()=>{ PZ=null; resetGames(); gameBack(p); };
+}
+window.addEventListener('message',e=>{
+  const f=document.getElementById('pzframe'); if(!f||e.source!==f.contentWindow||!PZ) return;
+  const t=e.data&&e.data.type;
+  if(t==='ready') pzInit();
+  else if(t==='again'){ PZ.i++; pzInit(); }
+  else if(t==='reply'){ PZ=null; resetGames(); if(S.sample) makeYourOwn(); else go('reply_intro'); }
+});
 
 /* MEMORY MATCH was here until r38. Lance 12/1: "delete the match thing completely. just the crossword,
    puzzle, and test for learning is fine for now". Last checkpoint with it: archive/round_37.html. */
