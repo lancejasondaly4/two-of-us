@@ -14,8 +14,8 @@
   html,body{margin:0; height:100%; overflow:hidden;}
   body{font-family:var(--body); color:var(--ink); background:#FCF7EE; overscroll-behavior:none; user-select:none; -webkit-user-select:none;}
   .wrap{height:100%; height:100dvh; display:flex; flex-direction:column; max-width:520px; margin:0 auto;}
-  .head{padding:12px 14px 8px; background:#FCF7EE; position:relative; z-index:2; box-shadow:0 6px 14px rgba(80,50,20,.10);}
-  .q{font-family:var(--display); font-weight:600; font-size:1.45rem; line-height:1.15; text-align:center; margin:0 6px 4px;}
+  .head{padding:10px 14px 9px; background:#FCF7EE; position:relative; z-index:2; box-shadow:0 6px 14px rgba(80,50,20,.10);}
+  .q{font-family:var(--display); font-weight:600; font-size:1.3rem; line-height:1.15; text-align:center; margin:0 6px;}
   .how{color:var(--muted); text-align:center; font-size:1rem; line-height:1.3; margin:0 8px;}
   .stage{position:relative; flex:1; overflow:hidden; touch-action:none; background:#7a5636;}
   .stage canvas{position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none;}
@@ -47,14 +47,14 @@
 <div class="wrap">
   <div class="head">
     <div class="q" id="q"></div>
-    <div class="how" id="how"></div>
   </div>
   <div class="stage" id="stage"><div class="msg" id="msg">Setting the table...</div><div class="stat" id="stat" hidden></div></div>
 </div>
 <script type="module">
 /* The Puzzle game (r39, 2026-12-01). Lance: "add the version we've been working on", i.e. the 3D jigsaw
    from app/mockups/jigsaw_3d_r1.html, now inside the app. One answer, exactly as they wrote it, on a note
-   card cut into 18 pieces (6 across, 3 down) in a wooden tray, the pieces in a loose messy pile below it.
+   card cut into 18 pieces (6 across, 3 down) in a wooden tray; since r40 the loose pieces wait in a swipeable
+   strip under the board (see r40 below).
    The app (index.html, scrPuzzle) shows this page in a frame and hands it the answer by postMessage, never
    in the address, so nothing about the person is ever sent to the server. Three.js r160 and the Poly Haven
    "Old Wood Floor" textures (CC0) are bundled in lib/ and tex/ so it works offline.
@@ -190,84 +190,49 @@ function build(){
     const xs=pts.map(q=>q[0]), zs=pts.map(q=>q[1]);
     const P={mesh, tx:cx, tz:cz, set:false, base:0, pts, i:r*C+c, ink:inkIn(r,c), x0:Math.min(...xs), x1:Math.max(...xs), z0:Math.min(...zs), z1:Math.max(...zs)}; mesh.userData.P=P; pieces.push(P);
   }
-  scatter(); stat.hidden=false; stat.textContent=`0 of ${R*C} pieces in place`; dirty=true;
+  shuffleStrip(); layoutStrip(true); dirty=true;
 }
 
-/* ---- camera: fixed, tipped a little so the pieces read as thick; fits the board + the loose pieces ---- */
-let trayZ0=BH+0.62, trayZ1=11, trayX=3.4, trayCols=6, trayRows=6;
-const ray=new THREE.Raycaster(), groundY=new THREE.Plane(new THREE.Vector3(0,1,0),0), hitV=new THREE.Vector3();
+/* ---- r40 (Lance 12/1, on his phone: "Doesn't work well on the phone. Kinda too small. Look into how other phone
+   apps do it", then "yes build it"). Laid out the way phone jigsaw games commonly are: the board runs edge to edge,
+   the camera looks nearly straight down (just enough tilt that the pieces still read as thick), and the loose
+   pieces wait, lying straight, in a strip under the board that you swipe sideways. Each piece is about twice the
+   size it was. A piece you pick up floats just above your fingertip, so your finger never hides it; let go near
+   its place and it snaps in, anywhere else and it slides back into the strip. The pile, its sweeping and the
+   random turning are gone. ---- */
+const TILT=THREE.MathUtils.degToRad(14), SLOTX=PW+2*TAB+0.06, SLOTZ=PH+2*TAB+0.05, FLOAT=0.95, SNAP=0.42;
+const IN={x0:-BW/2-GAP, x1:BW/2+GAP, z0:-GAP, z1:BH+GAP}, OUT={x0:IN.x0-RIM, x1:IN.x1+RIM, z0:IN.z0-RIM, z1:IN.z1+RIM};
+let strip=[], scroll=0, stripRows=2, stripZ0=OUT.z1+.15+SLOTZ/2, halfX=3.4, viewZ1=10;
+const ray=new THREE.Raycaster();
 function groundAt(nx,ny,y){ ray.setFromCamera({x:nx,y:ny},camera); const pl=new THREE.Plane(new THREE.Vector3(0,1,0),-(y||0)); return ray.ray.intersectPlane(pl,new THREE.Vector3()); }
 function fit(){
   const w=stage.clientWidth, h=stage.clientHeight; renderer.setSize(w,h,false); camera.aspect=w/h;
-  // Start close and back the camera off just until (1) the tray fills the screen's width and (2) the
-  // loose pieces have room below it (they may overlap a little, like a real pile). On a wide screen
-  // more pieces fit in each row, so fewer rows are needed.
-  const tilt=THREE.MathUtils.degToRad(32), foot=PH+2*TAB, edge=new THREE.Vector3(BW/2+GAP+RIM, RIMH, BH+GAP+RIM); let dist=6;
-  for(let k=0;k<120;k++){
-    camera.position.set(0, Math.cos(tilt)*dist, Math.sin(tilt)*dist); camera.lookAt(0,0,0); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-    const topHit=groundAt(0,.93); camera.position.z+=-0.55-topHit.z; camera.updateMatrixWorld();   // tray's top edge near the top of the screen
-    const trayFits=edge.clone().project(camera).x<=0.97;                                          // tray's near corner inside the screen
-    const bl=groundAt(-.97,-.80), half=Math.abs(bl.x)-0.05;                                       // the narrowest view is at the bottom
-    const cols=Math.max(3,Math.min(9,Math.floor((2*half-PW-2*TAB)/(PW+0.3))+1)), rows=Math.ceil(R*C/cols);
-    if(trayFits && bl.z>=trayZ0+(rows-1)*foot*0.8+foot){ trayZ1=bl.z; trayX=half; trayCols=cols; trayRows=rows; break; }
-    dist*=1.02;
+  // Start close and back off just until the tray's near corners are on screen and there is room for at least
+  // one row of pieces under it (on an upright phone the width decides; turned sideways, the height does).
+  const edge=new THREE.Vector3(BW/2+GAP+RIM, RIMH, BH+GAP+RIM); let dist=4;
+  for(let k=0;k<200;k++){
+    camera.position.set(0, Math.cos(TILT)*dist, Math.sin(TILT)*dist); camera.lookAt(0,0,0); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    const topHit=groundAt(0,.97); camera.position.z+=(OUT.z0-.1)-topHit.z; camera.updateMatrixWorld();   // tray's top edge at the top of the screen
+    if(edge.clone().project(camera).x<=0.985 && groundAt(0,-1).z>=OUT.z1+.2+SLOTZ) break;
+    dist*=1.015;
   }
-  dirty=true;
+  const bl=groundAt(-1,-1,0); halfX=Math.abs(bl.x); viewZ1=bl.z;   // the bottom of the view is its narrowest part
+  stripRows=Math.max(1,Math.min(4,Math.floor((viewZ1-.45-(OUT.z1+.15))/SLOTZ)));
+  stripZ0=OUT.z1+.15+SLOTZ/2; layoutStrip(true); dirty=true;
 }
-
-/* ---- the pieces start in one small, messy pile below the tray (Lance 12/1: "the pieces should be in a small
-   pile that they can spread on their own"), each turned a little at random. A piece straightens as you pick it
-   up, so it always goes in the right way round. ---- */
-function inPoly(x,z,pts){ let c=false; for(let i=0,j=pts.length-1;i<pts.length;j=i++){ const [xi,zi]=pts[i],[xj,zj]=pts[j];
-  if(((zi>z)!==(zj>z)) && x<(xj-xi)*(z-zi)/(zj-zi)+xi) c=!c; } return c; }
-const REACH=2*Math.hypot(PW/2+TAB,PH/2+TAB);
-function wpts(P){ const m=P.mesh.position, a=P.mesh.rotation.y, c=Math.cos(a), s=Math.sin(a); return P.pts.map(([x,z])=>[m.x+x*c+z*s, m.z-x*s+z*c]); }
-function overlaps(A,B){ const a=A.mesh.position, b=B.mesh.position; if(Math.hypot(a.x-b.x,a.z-b.z)>REACH) return false;
-  const pa=wpts(A), pb=wpts(B); return pa.some(([x,z])=>inPoly(x,z,pb)) || pb.some(([x,z])=>inPoly(x,z,pa)); }
-function scatter(){
-  // Lance 12/1: "a little less piled up" and "make sure the solution isn't easy. i could basically read the word
-  // blueberry in the pile". So: the pile is built in loose layers (pieces in one layer never overlap each other,
-  // so it stays a few pieces deep), the pieces with the most writing go in at the BOTTOM, and every piece lies
-  // turned any which way, so the words can't be read off the pile. A piece straightens itself when picked up.
-  const cz=trayZ0+2.3, rx=2.1, rz=1.5;   // just below the tray (clear of its edge), with open table around it to spread on
-  const most=Math.max(1,...pieces.map(P=>P.ink));
-  let pending=pieces.slice().sort((a,b)=>(b.ink/most+Math.random()*.25)-(a.ink/most+Math.random()*.25)), layer=0;
-  while(pending.length){ const here=[], next=[];
-    for(const P of pending){ let ok=false;
-      for(let t=0;t<40 && !ok;t++){ const a=Math.random()*Math.PI*2, r=Math.sqrt(Math.random());
-        P.mesh.position.set(Math.cos(a)*r*rx, 0, cz+Math.sin(a)*r*rz); P.mesh.rotation.set(0,THREE.MathUtils.degToRad(40+Math.random()*280),0);   // never close to upright (more than 40 degrees off)
-        ok=!here.some(Q=>overlaps(P,Q)); }
-      if(ok){ here.push(P); P.base=layer*(T+0.03); P.order=layer+Math.random(); } else next.push(P); }
-    pending=next; layer++; }
-  // Lance 12/1: "keep the pile just a little messy, like what i did on the right there" (the pile after a few
-  // finger sweeps). So the game sweeps it for you before you start: same pieces, same turns, loosely spread
-  // with some overlap. Sweeping still works if you want to move pieces aside.
-  const cz0=pieces.reduce((t,P)=>t+P.mesh.position.z,0)/pieces.length;
-  for(const [x0,z0,x1,z1] of [[0,cz0+3.2,0,cz0-1.2],[-2.6,cz0,2.6,cz0],[-1.2,cz0+3.2,-1.2,cz0-1],[1.2,cz0+3.2,1.2,cz0-1]]){
-    sweep=new THREE.Vector3(x0,0,z0); for(let i=1;i<=24;i++) sweepTo(new THREE.Vector3(x0+(x1-x0)*i/24,0,z0+(z1-z0)*i/24)); sweep=null; }
-  tweens.length=0; settle(true);
-}
-
-// Lance 12/1 (screenshot): a piece let go over the tray's edge sank into the wooden rim. Now a piece is
-// never left on the rim: let go beside the tray or over its top or side edge, it slides fully inside and
-// rests on the tray floor (on top of any pieces already there); let go below the tray, it slides clear of
-// the bottom edge onto the table. Either way it stays on screen.
-const IN={x0:-BW/2-GAP, x1:BW/2+GAP, z0:-GAP, z1:BH+GAP}, OUT={x0:IN.x0-RIM, x1:IN.x1+RIM, z0:IN.z0-RIM, z1:IN.z1+RIM};
-const inTray=P=>{ const m=P.mesh.position; return m.x>IN.x0 && m.x<IN.x1 && m.z>IN.z0 && m.z<IN.z1; };
-function fitSpot(P,x,z){
-  const g=.02;
-  // beside the tray (or over its top or side edge): slide fully inside, onto the tray floor
-  if(z<IN.z1 && x+P.x1>OUT.x0 && x+P.x0<OUT.x1) return [Math.min(Math.max(x,IN.x0-P.x0+g),IN.x1-P.x1-g), Math.min(Math.max(z,IN.z0-P.z0+g),IN.z1-P.z1-g)];
-  // below the tray: clear its bottom edge, and stay on screen
-  const w=trayX+.05;
-  return [Math.min(Math.max(x,-w-P.x0),w-P.x1), Math.min(Math.max(z,OUT.z1-P.z0+g),trayZ1+.3-P.z1)];
-}
-// Loose pieces rest on the table, on the tray floor, or on whatever piece they overlap.
-function settle(now){
-  const loose=pieces.filter(P=>!P.set && P!==drag).sort((a,b)=>a.base-b.base || (a.order||0)-(b.order||0)), done=pieces.filter(P=>P.set);
-  for(const P of loose){ let y=inTray(P)?MAT:0; for(const Q of done) if(overlaps(P,Q)) y=Math.max(y,(Q.set?MAT:Q.base)+T+0.03); P.base=y; done.push(P);
-    if(now) P.mesh.position.y=y; else if(Math.abs(P.mesh.position.y-y)>.001) tween(P.mesh.position,{y},220); }
-}
+// Strip slots fill top to bottom, then left to right; when everything fits, the strip is centred.
+function stripCols(){ return Math.ceil(strip.length/stripRows); }
+function maxScroll(){ return Math.max(0, stripCols()*SLOTX+.16-2*halfX); }
+function slotPos(i){ const col=Math.floor(i/stripRows), row=i%stripRows, spare=Math.max(0,2*halfX-.16-stripCols()*SLOTX)/2;
+  return [-halfX+.08+spare+SLOTX/2+col*SLOTX-scroll, stripZ0+row*SLOTZ]; }
+function layoutStrip(now){ scroll=Math.min(Math.max(scroll,0),maxScroll());
+  strip.forEach((P,i)=>{ const [x,z]=slotPos(i); if(now){ P.mesh.position.set(x,0,z); P.mesh.rotation.set(0,0,0); } else tween(P.mesh.position,{x,z,y:0},240); }); dirty=true; }
+// Shuffled so that no piece sits just left of the piece that follows it on the card (Lance 12/1: "make sure the
+// solution isn't easy"); each piece carries only a letter or two, so the answer can't be read off the strip.
+function shuffleStrip(){ const a=pieces.slice();
+  for(let t=0;t<300;t++){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
+    if(a.every((P,i)=>{ const Q=a[i+stripRows]; return !Q || !(Q.i===P.i+1 && P.i%C!==C-1); })) break; }
+  strip=a; scroll=0; }
 
 /* ---- tiny tween helper; the scene only redraws while something moves ---- */
 const tweens=[];
@@ -276,68 +241,55 @@ function tween(obj,to,ms,ease,done){ const from={}; for(const k in to) from[k]=o
 function frame(now){
   for(let i=tweens.length-1;i>=0;i--){ const w=tweens[i], t=Math.min(1,(now-w.t0)/w.ms), e=w.ease(t);
     for(const k in w.to) w.obj[k]=w.from[k]+(w.to[k]-w.from[k])*e; dirty=true; if(t>=1){ tweens.splice(i,1); w.done&&w.done(); } }
-  if(drag){ // lean the piece into the way it is being moved, easing back when it stops
-    const m=drag.mesh, k=reduce?0:1; m.rotation.z+=((-vel.x*0.06*k)-m.rotation.z)*.25; m.rotation.x+=((vel.z*0.06*k)-m.rotation.x)*.25;
-    // a gentle lean, so the lower held piece never dips into the tray's edge
+  if(drag&&cur){ // the held piece glides to just above the fingertip and follows it, leaning into the way it moves
+    const m=drag.mesh, k=reduce?0:1; grab.x+=(0-grab.x)*.3; grab.z+=(-FLOAT-grab.z)*.3;
+    m.position.x=THREE.MathUtils.clamp(cur.x+grab.x,-halfX+.3,halfX-.3); m.position.z=THREE.MathUtils.clamp(cur.z+grab.z,OUT.z0,viewZ1-.3);
+    m.rotation.z+=((-vel.x*0.06*k)-m.rotation.z)*.25; m.rotation.x+=((vel.z*0.06*k)-m.rotation.x)*.25;
     m.rotation.z=THREE.MathUtils.clamp(m.rotation.z,-.18,.18); m.rotation.x=THREE.MathUtils.clamp(m.rotation.x,-.18,.18); vel.multiplyScalar(.85); dirty=true; }
   if(dirty){ renderer.render(scene,camera); dirty=false; }
   requestAnimationFrame(frame);
 }
 
-/* ---- dragging ---- */
-let drag=null, sweep=null, holdY=LIFT, grab=new THREE.Vector3(), vel=new THREE.Vector3(), last=null;
+/* ---- touch: press a piece and move up to pick it up; move sideways to swipe the strip ---- */
+let drag=null, pend=null, swipe=null, cur=null, last=null, grab=new THREE.Vector3(), vel=new THREE.Vector3();
 function ndc(e){ const r=renderer.domElement.getBoundingClientRect(); return {x:((e.clientX-r.left)/r.width)*2-1, y:-((e.clientY-r.top)/r.height)*2+1}; }
 renderer.domElement.addEventListener('pointerdown',e=>{
-  if(drag||ending) return; ray.setFromCamera(ndc(e),camera);
-  const hit=ray.intersectObjects(pieces.filter(P=>!P.set).map(P=>P.mesh))[0];
-  if(!hit){ const g0=groundAt(ndc(e).x,ndc(e).y,T); if(g0 && g0.z>OUT.z1){ sweep=g0; try{ renderer.domElement.setPointerCapture(e.pointerId); }catch(_){} } return; }
-  drag=hit.object.userData.P; try{ renderer.domElement.setPointerCapture(e.pointerId); }catch(_){}
-  // hold it a little above the highest loose piece (just LIFT once the pile is spread out)
-  holdY=Math.max(LIFT, ...pieces.filter(Q=>!Q.set&&Q!==drag).map(Q=>Q.base+T+0.22));
-  const m=drag.mesh, at=groundAt(ndc(e).x,ndc(e).y,holdY+T); grab.set(m.position.x-at.x,0,m.position.z-at.z); last=at; vel.set(0,0,0);
-  m.rotation.y=Math.atan2(Math.sin(m.rotation.y),Math.cos(m.rotation.y)); tween(m.position,{y:holdY},170); tween(m.rotation,{y:0},260); settle(); tone(220,.06,.05);
+  if(drag||swipe||ending) return; const n=ndc(e); ray.setFromCamera(n,camera);
+  const hit=ray.intersectObjects(strip.map(P=>P.mesh))[0], g=groundAt(n.x,n.y,0);
+  // a little extra reach, so a piece is easy to catch even between its knobs
+  let P=hit?hit.object.userData.P:null;
+  if(!P&&g){ let best=.75; for(const Q of strip){ const d=Math.hypot(Q.mesh.position.x-g.x,Q.mesh.position.z-g.z); if(d<best){ best=d; P=Q; } } }
+  pend={x:e.clientX, y:e.clientY, P, g}; try{ renderer.domElement.setPointerCapture(e.pointerId); }catch(_){}
 });
+function pickUp(P,e){
+  strip.splice(strip.indexOf(P),1); drag=P; const n=ndc(e), at=groundAt(n.x,n.y,LIFT+T), m=P.mesh;
+  grab.set(m.position.x-at.x,0,m.position.z-at.z); cur=at; last=at.clone(); vel.set(0,0,0);
+  tween(m.position,{y:LIFT},170); tone(220,.06,.05); layoutStrip(false);   // the pieces left behind close up the gap
+}
 renderer.domElement.addEventListener('pointermove',e=>{
-  if(sweep){ sweepTo(groundAt(ndc(e).x,ndc(e).y,T)); return; }
-  if(!drag) return; const at=groundAt(ndc(e).x,ndc(e).y,holdY+T); if(!at) return;
-  const m=drag.mesh; m.position.x=THREE.MathUtils.clamp(at.x+grab.x,-BW/2-.6,BW/2+.6); m.position.z=THREE.MathUtils.clamp(at.z+grab.z,-.3,trayZ1+.4);
-  vel.x+= (at.x-last.x)*8; vel.z+=(at.z-last.z)*8; last=at; dirty=true;
+  if(pend){ const dx=e.clientX-pend.x, dy=e.clientY-pend.y; if(Math.hypot(dx,dy)<8) return;
+    if(Math.abs(dx)>Math.abs(dy)*1.1 && pend.g && pend.g.z>OUT.z1) swipe={x0:pend.x, s0:scroll, per:2*halfX/stage.clientWidth};
+    else if(pend.P) pickUp(pend.P,e);
+    pend=null; }
+  if(swipe){ scroll=Math.min(Math.max(swipe.s0-(e.clientX-swipe.x0)*swipe.per,0),maxScroll());
+    strip.forEach((P,i)=>{ const [x,z]=slotPos(i); P.mesh.position.x=x; P.mesh.position.z=z; }); dirty=true; return; }
+  if(!drag) return; const n=ndc(e), at=groundAt(n.x,n.y,LIFT+T); if(!at) return;
+  vel.x+=(at.x-last.x)*8; vel.z+=(at.z-last.z)*8; last.copy(at); cur=at; dirty=true;
 });
 function drop(){
-  if(!drag) return; const P=drag, m=P.mesh; drag=null; moves++;
+  if(!drag) return; const P=drag, m=P.mesh; drag=null; cur=null; moves++;
   tween(m.rotation,{x:0,y:0,z:0},180);
-  if(Math.hypot(m.position.x-P.tx, m.position.z-P.tz)<0.32){
+  if(Math.hypot(m.position.x-P.tx, m.position.z-P.tz)<SNAP){
     P.set=true; tween(m.position,{x:P.tx,z:P.tz,y:MAT},200,null,()=>{ tock(140);
       placed++; tone(196*Math.pow(2,[0,2,4,7,9,12][(placed-1)%6]/12),.45,.09,'sine',.03);
-      stat.textContent=`${placed} of ${R*C} pieces in place`; if(placed===R*C) finish(); });
-  } else { const [nx,nz]=fitSpot(P,m.position.x,m.position.z), ox=m.position.x, oz=m.position.z;
-    // work out where it will rest: it lands ON TOP of whatever is already there (Lance 12/1: pieces "fall through
-    // each other when i place them back on the pile"; it used to be sorted under the pile and sink into it)
-    P.base=1e3; P.order=1e3; m.position.x=nx; m.position.z=nz; settle(); m.position.x=ox; m.position.z=oz;
-    tween(m.position,{x:nx,z:nz,y:P.base},220,null,()=>tock(150)); return; }
-  settle();
+      if(placed===R*C) finish(); });
+    return; }
+  // not its place: back into the strip, at the slot nearest where it was let go
+  let best=0, bd=1e9; for(let i=0;i<=strip.length;i++){ strip.splice(i,0,P); const [x,z]=slotPos(i); strip.splice(i,1);
+    const d=Math.hypot(x-m.position.x,(z-m.position.z)*.5); if(d<bd){ bd=d; best=i; } }
+  strip.splice(best,0,P); layoutStrip(false); setTimeout(()=>tock(150),200);
 }
-// Sweeping the pile (Lance 12/1: "someone can spread the pile with a finger"): start a drag on open table and run
-// it through the pile. The finger parts the pile: every loose piece it reaches is pushed out to the side of its
-// path (and a little forward), so each sweep clears a lane and spreads the pieces out.
-function sweepTo(p){
-  if(!p) return; const dx=p.x-sweep.x, dz=p.z-sweep.z, len=Math.hypot(dx,dz); if(len<.005) return; let moved=false;
-  const R=.9, xMax=trayX-.7, zMin=OUT.z1+.95, zMax=trayZ1-.1, ux=dx/len, uz=dz/len;
-  for(const P of pieces){ if(P.set) continue; const m=P.mesh.position; let ox=m.x-p.x, oz=m.z-p.z; const d=Math.hypot(ox,oz);
-    if(d>=R) continue;
-    const side=ox*-uz+oz*ux, sx=side>=0?-uz:uz, sz=side>=0?ux:-ux;   // out to whichever side of the path it is on
-    const push=(R-d)*.9;
-    m.x=THREE.MathUtils.clamp(m.x+sx*push+dx*.3,-xMax,xMax); m.z=THREE.MathUtils.clamp(m.z+sz*push+dz*.3,zMin,zMax); moved=true; }
-  if(moved){   // pieces near the finger slide apart from each other instead of climbing on top of each other
-    const near=pieces.filter(P=>!P.set && Math.hypot(P.mesh.position.x-p.x,P.mesh.position.z-p.z)<2.2), D=1.35;
-    for(let it=0;it<4;it++) for(const A of near) for(const B of pieces){ if(B===A||B.set) continue; const a=A.mesh.position, b=B.mesh.position;
-      const ox=a.x-b.x, oz=a.z-b.z, d=Math.hypot(ox,oz)||.01; if(d>=D) continue; const k=(D-d)*.35/d;
-      a.x=THREE.MathUtils.clamp(a.x+ox*k,-xMax,xMax); a.z=THREE.MathUtils.clamp(a.z+oz*k,zMin,zMax);
-      b.x=THREE.MathUtils.clamp(b.x-ox*k,-xMax,xMax); b.z=THREE.MathUtils.clamp(b.z-oz*k,zMin,zMax); }
-    settle(); dirty=true; }
-  sweep=p;
-}
-function release(){ if(sweep){ sweep=null; settle(); return; } drop(); }
+function release(){ pend=null; if(swipe){ swipe=null; return; } drop(); }
 renderer.domElement.addEventListener('pointerup',release); renderer.domElement.addEventListener('pointercancel',release);
 
 /* ---- the finish (Lance 12/1, "build the new ending"): the prize is the note itself. When the last piece
@@ -348,7 +300,7 @@ function finish(){
   setTimeout(()=>{
     held=new THREE.Group(); held.position.set(0,MAT,BH/2); scene.add(held); held.updateMatrixWorld();
     pieces.forEach(P=>held.attach(P.mesh));   // the 18 pieces now move as one card
-    const tilt=THREE.MathUtils.degToRad(32), vt=Math.tan(THREE.MathUtils.degToRad(camera.fov/2)), ht=vt*camera.aspect;
+    const tilt=TILT, vt=Math.tan(THREE.MathUtils.degToRad(camera.fov/2)), ht=vt*camera.aspect;
     // as big as fits in the space the words leave: above them on an upright phone, to their left sideways
     const W=stage.clientWidth, H=stage.clientHeight, side=W>H*1.2, room=Math.max(.3,(H-250)/H);
     const wF=side?.4:.92, hF=side?.85:room*.9, cx=side?-.5:0, cy=side?0:1-room;
@@ -379,7 +331,6 @@ fit(); requestAnimationFrame(frame);
 function start(d){
   WHO=d.who||''; ANSWER=String(d.answer||''); LABEL=d.label||''; REPLY=d.reply||REPLY;
   document.getElementById('q').textContent=d.q||'';
-  document.getElementById('how').textContent=`Drag the pieces onto the board to put ${WHO}'s answer together.`;
   if(ending){ ending.remove(); ending=null; }
   if(cardMat){ cardMat.map.dispose(); cardMat.dispose(); }
   cardMat=new THREE.MeshStandardMaterial({map:cardTexture(), roughness:.78});
@@ -392,10 +343,9 @@ addEventListener('message',e=>{ if(e.source!==parent) return; const d=e.data||{}
 parent.postMessage({type:'ready'},'*');
 // testing only: #lift shows a piece held up, #done shows the finished card
 if(location.hash&&parent===window) start({who:'Ruth',q:"What was Ruth's first job?",label:'First job',answer:'Blueberry raker'});
-if(location.hash==='#lift'){ const P=pieces[14]; P.mesh.position.set(1.2,LIFT,BH+1.2); P.mesh.rotation.set(.12,0,-.15); dirty=true; }
-if(location.hash==='#half'){ pieces.forEach((P,i)=>{ if((i+Math.floor(i/C))%2===0){ P.set=true; P.mesh.position.set(P.tx,MAT,P.tz); P.mesh.rotation.set(0,0,0); } }); settle(true); dirty=true; }
-if(location.hash==='#done'){ pieces.forEach(P=>{ P.set=true; P.mesh.position.set(P.tx,MAT,P.tz); P.mesh.rotation.set(0,0,0); }); placed=R*C; moves=41; dirty=true; finish(); }
-window.__jz={pieces, get list(){return pieces;}, camera, THREE, drop, scene, overlaps};   // testing only
+if(location.hash==='#half'){ pieces.forEach((P,i)=>{ if((i+Math.floor(i/C))%2===0){ P.set=true; placed++; strip.splice(strip.indexOf(P),1); P.mesh.position.set(P.tx,MAT,P.tz); } }); layoutStrip(true); }
+if(location.hash==='#done'){ pieces.forEach(P=>{ P.set=true; P.mesh.position.set(P.tx,MAT,P.tz); }); strip=[]; placed=R*C; dirty=true; finish(); }
+window.__jz={get list(){return pieces;}, get strip(){return strip;}, get scroll(){return scroll;}, maxScroll, camera, THREE, scene};   // testing only
 </script>
 </body>
 </html>
