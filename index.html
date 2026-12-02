@@ -101,12 +101,6 @@
     border-radius:12px; padding:14px 16px; cursor:pointer; margin-top:10px;}
   .agreebox input{width:28px; height:28px; flex:0 0 auto;}
   a.btn{display:flex; align-items:center; justify-content:center; text-decoration:none;}
-  /* Memory Match */
-  .mem-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:12px;}
-  .mem-card{min-height:88px; font-size:1.05rem; line-height:1.2; padding:10px; text-align:center;
-    background:var(--teal); border-color:var(--teal); color:#fff;}
-  .mem-card.up{background:#fff; color:var(--ink); border-color:var(--line);}
-  .mem-card.matched{background:var(--teal-soft); border-color:var(--teal-soft); color:var(--muted);}
   @keyframes bloomIn{0%{transform:scale(.72); opacity:0;} 60%{transform:scale(1.07);} 100%{transform:scale(1); opacity:1;}}
   .bloom{animation:bloomIn .5s cubic-bezier(.2,.8,.2,1) both;}
   @keyframes spark{0%{transform:scale(0) rotate(0deg); opacity:0;} 35%{opacity:1;} 100%{transform:scale(1.5) rotate(28deg); opacity:0;}}
@@ -195,7 +189,7 @@
   :is(.xwd,.kbdock) .xwd-kb button:active{background:none;}
   :is(.xwd,.kbdock) .xwd-kb button:active>span{background:var(--amber-soft);}
   :is(.xwd,.kbdock) .xwd-kb .xwd-del{flex:1.5 1 0;} :is(.xwd,.kbdock) .xwd-kb .xwd-del>span{font-size:1.3rem;}
-  /* r27: the same big keyboard while answering the 15 questions on a phone (Lance: "the keyboard
+  /* r27: the same big keyboard while answering the questions on a phone (Lance: "the keyboard
      needs to show the answering questions phase too"). Docked at the bottom; the phone's own
      keyboard never opens there. Stories keep the phone keyboard (full sentences). */
   .kbdock{position:fixed; left:0; right:0; bottom:0; z-index:30; background:#E9E3D8; border-top:1px solid var(--line);
@@ -553,14 +547,18 @@ const STORIES = [
 ];
 
 /* ===================== AGE TIERS ===================== */
-/* Each person picks their own tier. Their interview uses that tier's 15 questions. */
+/* Each person picks their own tier. Their interview uses that tier's 10 questions.
+   r37 (Lance 12/1, "cut the crossword to 10"): each tier went from 15 to 10, the fixed "getting to know you"
+   set answered once (the crossword and quiz both use it). Cut: the ones with only a few likely
+   answers (season, holiday, subject) and the near-repeats (music beside dance or song, a second food).
+   The cut questions stay defined in the banks, so links already sent with 15 answers still open and play. */
 const TIERS = {
   kid:  {name:"Kid",  note:"12 and under", btn:"12 or under",
-    q:['k_subject','k_food','k_animal','k_game','k_friend','k_color','k_dream','k_movie','k_season','k_silly','k_afterschool','k_holiday','k_snack','k_place','k_talent']},
+    q:['k_food','k_animal','k_game','k_friend','k_color','k_dream','k_movie','k_silly','k_place','k_talent']},
   teen: {name:"Teen", note:"13 to 17", btn:"13 to 17",
-    q:['t_subject','t_music','t_hobby','t_food','t_trip','t_holiday','t_show','t_proud','t_future','t_sport','t_funny','t_season','t_rolemodel','t_song','t_secret']},
+    q:['t_hobby','t_trip','t_show','t_proud','t_future','t_sport','t_funny','t_rolemodel','t_song','t_secret']},
   adult:{name:"Adult",note:"18 and up", btn:"18 or over",
-    q:['job','season','flavor','pet','car','music','hobby','school','holiday','dance','nickname','game','food','hometown','chore']},
+    q:['job','flavor','pet','car','hobby','dance','nickname','game','hometown','chore']},
 };
 const qById=id=>QUESTIONS.find(q=>q.id===id);
 const sById=id=>STORIES.find(s=>s.id===id);
@@ -656,9 +654,8 @@ const freshState=()=>({screen:'home', people:{}, iv:null, qi:0, si:0, pack:null,
    the App Store reviewer, who has nobody to send them a link. Nothing goes anywhere.
    In sample mode there is no "Make one for Ruth" (she isn't real) and no keepsake;
    both become "Make your own", a fresh start. */
-const SAMPLE={n:'Ruth', a:{job:'Paper route', season:'Autumn', flavor:'Butter pecan', pet:'Biscuit', car:'Studebaker',
-  music:'Big band', hobby:'Quilting', school:'Geography', holiday:'Fourth of July', dance:'Jitterbug', nickname:'Peanut',
-  game:'Kick the can', food:'Pot roast', hometown:'Dubuque', chore:'Laundry'},
+const SAMPLE={n:'Ruth', a:{job:'Paper route', flavor:'Butter pecan', pet:'Biscuit', car:'Studebaker',
+  hobby:'Quilting', dance:'Jitterbug', nickname:'Peanut', game:'Kick the can', hometown:'Dubuque', chore:'Laundry'},   // r37: the adult 10
   s:{rel_family1:'The winter my father drove six hours through a blizzard to get us home for Christmas.',
      rel_family2:"What's something you've always wanted to try?"}};
 function startSample(){
@@ -912,7 +909,7 @@ function buildCrossword(entries, opts){
      render  the scr* function
      reset   null out its module state (called by resetGames)
 
-   THE ORDER IS THE POINT. There are only ever ~15 answers, so discovery is spent
+   THE ORDER IS THE POINT. There are only ever ~10 answers (15 before r37), so discovery is spent
    ONCE: the crossword is where you work them out (crossing letters give you real
    information to reason with, which is why it is the only game that is fun to play
    blind). Everything after it is RECALL, and gets better for it. Do not add another
@@ -924,9 +921,6 @@ const GAMES = [
   { id:'quiz',       name:'Quiz',                         kind:'game',
     blurb:'',
     canPlay:p=>answeredCount(p)>=3,                  render:scrQuiz,       reset:()=>{ QZ=null; } },
-  { id:'memory',     name:'Matching',                     kind:'game',
-    blurb:'',
-    canPlay:p=>answeredCount(p)>=3,                  render:scrMemory,     reset:()=>{ MM=null; } },
   { id:'storyview',  name:'Stories',                      kind:'stories',
     blurb:'',
     canPlay:p=>STORIES.some(s=>getStories(p)[s.id]), render:scrStoryView,  reset:()=>{} },
@@ -959,7 +953,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) applyThe
 window.addEventListener('focus',applyTheme);
 const TOPBAR_SCREENS=new Set(['home','received','themmenu','done']);
 // r33 (Lance: "no way to adjust sound once crossword starts"): the games get the sound button too.
-const SOUND_SCREENS=new Set(['crossword','quiz','memory']);
+const SOUND_SCREENS=new Set(['crossword','quiz']);
 const soundBtnHTML=()=>{ const so=soundBtn(); return `<button class="tb-icon" id="tbsound" aria-label="${so.label}">${so.html}</button>`; };
 function wireSound(){ const ts=document.getElementById('tbsound'); if(ts) ts.onclick=()=>{ SOUND_ON=!SOUND_ON; const b=soundBtn(); ts.innerHTML=b.html; ts.setAttribute('aria-label',b.label);
     if(SOUND_ON) letterTick(); else { try{ if(navigator.audioSession) navigator.audioSession.type='auto'; }catch(e){} } }; }
@@ -1055,7 +1049,7 @@ function chooseCircle(id){
 function chooseTier(id){
   const tier=TIERS[id]||TIERS.adult;
   S.people[S.iv.slot].tier=id;
-  S.qlist=[...tier.q].map(qById).filter(Boolean); // exactly the tier's 15; relationship adds story prompts only
+  S.qlist=[...tier.q].map(qById).filter(Boolean); // exactly the tier's 10; relationship adds story prompts only
   S.qi=0; S.si=0;
   S.slist=STORIES_ON?circleStoryIds(S.iv.circle).map(sById).filter(Boolean):[];
   go('interview');
@@ -1255,12 +1249,6 @@ function gameButtons(p,color){
 function wireGames(){ app.querySelectorAll('button[data-t]').forEach(b=>b.onclick=()=>{S.game={type:b.dataset.t,target:b.dataset.p};go(b.dataset.t);}); }
 function gameBack(p){ go('themmenu'); }
 function resetGames(){ GAMES.forEach(g=>{ try{ g.reset(); }catch(e){} }); }
-function appendAllDone(p){
-  const r=document.getElementById('reveal'); if(!r)return;
-  r.innerHTML+=`<div class="card center" style="margin-top:16px"><h3 style="margin-bottom:16px">All matched.</h3>
-      <button class="btn-amber" id="another">Back to games</button></div>`;
-  document.getElementById('another').onclick=()=>{resetGames();gameBack(p);};
-}
 function scrThemMenu(){
   const them=getName('them');
   app.innerHTML=`
@@ -1342,48 +1330,8 @@ function quizAsk(p){
   document.getElementById('back').onclick=()=>{ QZ=null; resetGames(); gameBack(p); };
 }
 
-/* ---------- MEMORY MATCH ---------- */
-let MM=null;
-function scrMemory(){
-  const p=S.game.target;
-  if(!MM||MM.for!==p){
-    const items=QUESTIONS.filter(q=>getAns(p)[q.id]).slice(0,5);
-    let cards=[];
-    items.forEach(q=>{ cards.push({qid:q.id,kind:'q',text:q.label}); cards.push({qid:q.id,kind:'a',text:getAns(p)[q.id]}); });
-    cards=cards.map((c,i)=>({...c,id:i})).sort(()=>Math.random()-0.5);
-    MM={for:p,cards,flipped:[],matched:new Set(),lock:false,pairs:items.length};
-  }
-  const grid=MM.cards.map(c=>{
-    const isMatched=MM.matched.has(c.qid), isUp=isMatched||MM.flipped.includes(c.id);
-    return `<button class="mem-card ${isUp?'up':''} ${isMatched?'matched':''}" data-id="${c.id}" ${isMatched?'disabled':''}>${isUp?esc(c.text):''}</button>`;
-  }).join('');
-  app.innerHTML=`
-    <div class="center" style="margin:6px 0 12px">
-      <div class="pill pill-teal">${getName(p)}</div>
-      <h2 style="margin-top:10px">Match each question to its answer</h2></div>
-    <div class="mem-grid">${grid}</div>
-    <div id="reveal" style="margin-top:16px"></div>
-    <div style="margin-top:16px"><button class="btn-ghost" id="back">Back to games</button></div>`;
-  document.getElementById('back').onclick=()=>{MM=null;gameBack(p);};
-  app.querySelectorAll('.mem-card').forEach(b=>{ if(!b.disabled) b.onclick=()=>memTap(+b.dataset.id); });
-}
-function memTap(id){
-  if(MM.lock)return;
-  const card=MM.cards.find(c=>c.id===id);
-  if(MM.flipped.includes(id)||MM.matched.has(card.qid))return;
-  MM.flipped.push(id);
-  if(MM.flipped.length<2){ render(); return; }
-  const [a,b]=MM.flipped.map(fid=>MM.cards.find(c=>c.id===fid));
-  if(a.qid===b.qid){
-    MM.matched.add(a.qid); MM.flipped=[]; render();
-    const q=qById(a.qid);
-    showReveal(MM.for,q,getAns(MM.for)[a.qid],MM.pairs,MM.matched.size);
-    if(MM.matched.size===MM.pairs) appendAllDone(MM.for);
-  } else {
-    MM.lock=true; render();
-    setTimeout(()=>{ MM.flipped=[]; MM.lock=false; render(); },900);
-  }
-}
+/* MEMORY MATCH was here until r38. Lance 12/1: "delete the match thing completely. just the crossword,
+   puzzle, and test for learning is fine for now". Last checkpoint with it: archive/round_37.html. */
 
 /* A little something cute springs up off a tile when a word is solved. We try to match
    the ANSWER first (pizza -> slice, blue -> blue heart), then the QUESTION theme (any pet
