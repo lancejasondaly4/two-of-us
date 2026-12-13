@@ -28,6 +28,7 @@
     padding:26px 16px max(20px, env(safe-area-inset-bottom)); background:linear-gradient(180deg, rgba(252,247,238,0) 0, rgba(252,247,238,.95) 22%, #FCF7EE 100%);
     animation:fadein .6s ease both;}
 .end.side{left:50%; top:0; justify-content:center; padding:16px; background:linear-gradient(90deg, rgba(252,247,238,0) 0, rgba(252,247,238,.95) 18%, #FCF7EE 100%);}
+  .end.pre, .end.pre *{opacity:0; animation:none !important; pointer-events:none;}
   .end .who{color:var(--muted); font-size:1.05rem; margin-top:4px;}
   .end .ans{font-family:var(--display); font-weight:600; font-size:2.1rem; line-height:1.08; margin:4px 16px 16px; animation:rise .7s .1s cubic-bezier(.2,.8,.2,1) both;}
   .end .note{font-size:.9rem; color:var(--muted); margin-top:6px; min-height:1.2em;}
@@ -94,10 +95,20 @@ renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESF
 stage.prepend(renderer.domElement);
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(30,1,4,60);
-scene.add(new THREE.HemisphereLight(0xFFF4E2,0x6B4A2E,1.15));
+const hemi=new THREE.HemisphereLight(0xFFF4E2,0x6B4A2E,1.15); scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xFFE6C2,2.3); sun.position.set(-5,12,2); sun.castShadow=true;
 sun.shadow.mapSize.set(2048,2048); Object.assign(sun.shadow.camera,{left:-9,right:9,top:9,bottom:-9,near:1,far:30});
 sun.shadow.bias=-0.0004; sun.shadow.normalBias=0.02; sun.target.position.set(0,0,4); scene.add(sun,sun.target);
+hemi.layers.enableAll(); sun.layers.enableAll();   // they also light the finished picture, drawn on layer 1 (see frame())
+
+/* ---- the veil (r41): at the end the table fades away into the page colour, so the framed picture and the words
+   sit together on one plain ground (Lance 12/1: "a big empty wood band", the tray "peeks out"). Drawn as its own
+   flat pass between the table and the picture. ---- */
+const veilScene=new THREE.Scene(), veilCam=new THREE.OrthographicCamera(-1,1,1,-1,.1,2); veilCam.position.z=.5;
+const veilMat=new THREE.MeshBasicMaterial({color:0xFCF7EE, transparent:true, opacity:0, depthTest:false, depthWrite:false, toneMapped:false});
+veilScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),veilMat));
+const night=()=>document.body.dataset.theme==='night';
+function setTheme(t){ document.body.dataset.theme=t; veilMat.color.set(t==='night'?'#1B1836':'#FCF7EE'); dirty=true; }
 
 /* ---- the table: a real wooden deck texture ---- */
 const loader=new THREE.TextureLoader(), maxAniso=renderer.capabilities.getMaxAnisotropy();
@@ -109,17 +120,18 @@ table.rotation.x=-Math.PI/2; table.position.set(0,0,12); table.receiveShadow=tru
 /* ---- the puzzle tray: a shallow tray with a raised wooden edge (Lance 12/1: the plain board read as
    "a piece of paper"). Its floor shows faint outlines of all 36 piece shapes, like the printed guide on
    a real jigsaw board, so you can see where pieces go without seeing any of the answer. ---- */
-const GAP=0.06, RIM=0.2, RIMH=0.2;
+const GAP=0.06, RIM=0.2, RIMH=0.2, OW=BW+2*GAP+2*RIM, OH=BH+2*GAP+2*RIM, TRAY=[];   // TRAY: every part, so the ending can stand it up
 const slab=new THREE.Mesh(new THREE.BoxGeometry(BW+2*GAP,MAT,BH+2*GAP), new THREE.MeshStandardMaterial({color:0xE4D6BC, roughness:.95}));
-slab.position.set(0,MAT/2,BH/2); slab.receiveShadow=true; scene.add(slab);
+slab.position.set(0,MAT/2,BH/2); slab.receiveShadow=true; scene.add(slab); TRAY.push(slab);
 const floorMat=new THREE.MeshStandardMaterial({roughness:.95});
-const floor=new THREE.Mesh(new THREE.PlaneGeometry(BW,BH), floorMat); floor.rotation.x=-Math.PI/2; floor.position.set(0,MAT+0.001,BH/2); floor.receiveShadow=true; scene.add(floor);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(BW,BH), floorMat); floor.rotation.x=-Math.PI/2; floor.position.set(0,MAT+0.001,BH/2); floor.receiveShadow=true; scene.add(floor); TRAY.push(floor);
 function rimWood(rx,ry,rot){ const t=loader.load(TEX('diff'),()=>dirty=true); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx,ry); t.rotation=rot||0; t.anisotropy=maxAniso; t.colorSpace=THREE.SRGBColorSpace; return t; }
-{ const ow=BW+2*GAP+2*RIM, oh=BH+2*GAP+2*RIM, across=new THREE.MeshStandardMaterial({map:rimWood(ow/8,.6), roughness:.7, color:0xFFE6CC}),
+{ const ow=OW, oh=OH, across=new THREE.MeshStandardMaterial({map:rimWood(ow/8,.6), roughness:.7, color:0xFFE6CC}),
     down=new THREE.MeshStandardMaterial({map:rimWood(oh/8,.6,Math.PI/2), roughness:.7, color:0xFFE6CC});
-  const bar=(w,d,x,z,m)=>{ const b=new THREE.Mesh(new THREE.BoxGeometry(w,RIMH,d),m); b.position.set(x,RIMH/2,z); b.castShadow=b.receiveShadow=true; scene.add(b); };
+  const bar=(w,d,x,z,m)=>{ const b=new THREE.Mesh(new THREE.BoxGeometry(w,RIMH,d),m); b.position.set(x,RIMH/2,z); b.castShadow=b.receiveShadow=true; scene.add(b); TRAY.push(b); };
   bar(ow,RIM,0,-GAP-RIM/2,across); bar(ow,RIM,0,BH+GAP+RIM/2,across);
   bar(RIM,BH+2*GAP,-BW/2-GAP-RIM/2,BH/2,down); bar(RIM,BH+2*GAP,BW/2+GAP+RIM/2,BH/2,down); }
+TRAY.forEach(o=>{ o.userData.home={p:o.position.clone(), q:o.quaternion.clone()}; });
 function trayGuide(Hs,Vs){   // the faint piece outlines on the tray floor
   const S=220, w=Math.round(BW*S), h=Math.round(BH*S), cv=document.createElement('canvas'); cv.width=w; cv.height=h; const f=cv.getContext('2d');
   f.fillStyle='#E4D6BC'; f.fillRect(0,0,w,h);
@@ -158,7 +170,7 @@ function cardTexture(){
 }
 
 /* ---- pieces ---- */
-let pieces=[], placed=0, moves=0, dirty=true, ending=null, held=null, cardMat, sideMat;
+let pieces=[], placed=0, moves=0, dirty=true, ending=null, held=null, whole=null, shadowMat=null, cardMat, sideMat;
 function edgePts(x0,y0,x1,y1,s){ // the same knob curve as the flat mockup, in board units (y down)
   const L=Math.hypot(x1-x0,y1-y0), dx=(x1-x0)/L, dy=(y1-y0)/L, nx=dy, ny=-dx, P=(u,v)=>[x0+dx*u*L+nx*v*TAB*s, y0+dy*u*L+ny*v*TAB*s];
   return s ? [['L',P(.36,0)],['B',P(.44,0),P(.30,1),P(.5,1)],['B',P(.70,1),P(.56,0),P(.64,0)],['L',[x1,y1]]] : [['L',[x1,y1]]];
@@ -169,9 +181,9 @@ function inkIn(r,c){   // how much writing sits on this piece's part of the card
   let n=0; for(let i=0;i<d.length;i+=16) if(d[i]<140 && d[i+1]<140) n++; return n;
 }
 function build(){
+  clearEnding();
   for(const p of pieces){ p.mesh.removeFromParent(); p.mesh.geometry.dispose(); }
-  if(held){ scene.remove(held); held=null; }
-  pieces=[]; placed=0; moves=0; tweens.length=0;
+  pieces=[]; placed=0; moves=0;
   const Hs=[...Array(R-1)].map(()=>[...Array(C)].map(()=>Math.random()<.5?1:-1)), Vs=[...Array(R)].map(()=>[...Array(C-1)].map(()=>Math.random()<.5?1:-1));
   trayGuide(Hs,Vs);
   for(let r=0;r<R;r++) for(let c=0;c<C;c++){
@@ -235,7 +247,8 @@ function shuffleStrip(){ const a=pieces.slice();
   strip=a; scroll=0; }
 
 /* ---- tiny tween helper; the scene only redraws while something moves ---- */
-const tweens=[];
+const tweens=[], timers=[];
+const later=(ms,fn)=>timers.push(setTimeout(fn,reduce?Math.min(ms,150):ms));
 function tween(obj,to,ms,ease,done){ const from={}; for(const k in to) from[k]=obj[k]; for(let i=tweens.length-1;i>=0;i--) if(tweens[i].obj===obj) tweens.splice(i,1);
   tweens.push({obj,from,to,t0:performance.now(),ms:reduce?Math.min(ms,120):ms,ease:ease||(t=>1-Math.pow(1-t,3)),done}); }
 function frame(now){
@@ -246,7 +259,13 @@ function frame(now){
     m.position.x=THREE.MathUtils.clamp(cur.x+grab.x,-halfX+.3,halfX-.3); m.position.z=THREE.MathUtils.clamp(cur.z+grab.z,OUT.z0,viewZ1-.3);
     m.rotation.z+=((-vel.x*0.06*k)-m.rotation.z)*.25; m.rotation.x+=((vel.z*0.06*k)-m.rotation.x)*.25;
     m.rotation.z=THREE.MathUtils.clamp(m.rotation.z,-.18,.18); m.rotation.x=THREE.MathUtils.clamp(m.rotation.x,-.18,.18); vel.multiplyScalar(.85); dirty=true; }
-  if(dirty){ renderer.render(scene,camera); dirty=false; }
+  if(dirty){
+    if(held){ // the table (layer 0), then the veil, then the finished picture (layer 1) on top of both
+      renderer.autoClear=false; renderer.clear(); camera.layers.set(0); renderer.render(scene,camera);
+      if(veilMat.opacity>.001) renderer.render(veilScene,veilCam);
+      renderer.clearDepth(); camera.layers.set(1); renderer.render(scene,camera); camera.layers.set(0);
+    } else { renderer.autoClear=true; renderer.render(scene,camera); }
+    dirty=false; }
   requestAnimationFrame(frame);
 }
 
@@ -292,35 +311,80 @@ function drop(){
 function release(){ pend=null; if(swipe){ swipe=null; return; } drop(); }
 renderer.domElement.addEventListener('pointerup',release); renderer.domElement.addEventListener('pointercancel',release);
 
-/* ---- the finish (Lance 12/1, "build the new ending"): the prize is the note itself. When the last piece
-   goes in, the finished card lifts out of the tray and turns to face you until it fills the screen, like
-   picking Ruth's note up off the table, with a low warm chord. Underneath: what she wrote, in plain type
-   too, and "Send one back". No score. The camera never moves; only the card does. ---- */
+/* ---- the finish (r41, 2026-12-13). Lance on r40: "Not bad but the end is kinda boring. Nothing happens." He tried
+   four endings (app/mockups/puzzle_endings_r1.html) and picked "wave but with the frame":
+   1. a wave: the finished pieces hop one after another, corner to corner, a low note on each step;
+   2. the frame: the cuts melt away and the whole tray stands up to face you like a framed picture, its rim the
+      frame, going a touch past and settling back; a low warm chord;
+   3. the table fades away into the page colour, and the picture and the words under it sit together in the middle
+      of the screen (no empty wood band, no tray edge peeking out).
+   Underneath: what they wrote, in plain type, and "Send one back". No score. The camera never moves. ---- */
+const WAVE=[147,165,196,220,247,294,330,392];   // one note per step of the wave, low, never above 392 Hz
+function clearEnding(){
+  timers.forEach(clearTimeout); timers.length=0; tweens.length=0;
+  if(held){ TRAY.forEach(o=>{ if(o.parent===held){ scene.add(o); o.position.copy(o.userData.home.p); o.quaternion.copy(o.userData.home.q); o.layers.set(0); } });
+    scene.remove(held); held=null; }
+  if(whole){ whole.m.geometry.dispose(); whole.top.dispose(); whole.sm.dispose(); whole=null; }
+  veilMat.opacity=0; if(ending){ ending.remove(); ending=null; }
+}
+// The words go in first, unseen, so the picture can be sized to sit just above them.
+function makePanel(){
+  ending=document.createElement('div'); ending.className='end pre'+(stage.clientWidth>stage.clientHeight*1.2?' side':'');
+  ending.innerHTML=`<div class="who">${esc(WHO)} wrote</div><div class="ans">${esc(ANSWER)}</div>
+    <button class="btn btn-amber" id="sendback">${esc(REPLY)}</button><button class="btn btn-plain" id="again">Play another</button>`;
+  stage.appendChild(ending);
+  ending.querySelector('#again').onclick=()=>parent.postMessage({type:'again'},'*');
+  ending.querySelector('#sendback').onclick=()=>parent.postMessage({type:'reply'},'*');
+}
+const showWords=()=>{ if(ending) ending.classList.remove('pre'); stat.hidden=true; };
+// The pieces and the tray become one group. A solid card sits on top of the pieces, unseen, and fades in to close
+// the cuts. A soft shadow sits behind it for when the table has faded.
+function gather(){
+  held=new THREE.Group(); held.position.set(0,0,BH/2); scene.add(held); held.updateMatrixWorld();
+  pieces.forEach(P=>held.attach(P.mesh)); TRAY.forEach(o=>held.attach(o));
+  const H=T+0.028;
+  const top=new THREE.MeshStandardMaterial({map:cardMat.map, roughness:.78, transparent:true, opacity:0});
+  const sm=new THREE.MeshStandardMaterial({color:0xC9B894, roughness:.92, transparent:true, opacity:0});
+  const m=new THREE.Mesh(new THREE.BoxGeometry(BW,H,BH),[sm,sm,top,sm,sm,sm]); m.position.set(0,MAT+H/2+0.003,0); held.add(m);
+  whole={m,top,sm};
+  const sc=document.createElement('canvas'); sc.width=256; sc.height=180; const f=sc.getContext('2d');
+  f.shadowColor='rgba(0,0,0,1)'; f.shadowBlur=26; f.shadowOffsetX=1000; f.fillStyle='#000'; f.fillRect(-1000+34,30,256-68,180-60);
+  shadowMat=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(sc), transparent:true, opacity:0, depthWrite:false, color:0x1a0d00});
+  const sh=new THREE.Mesh(new THREE.PlaneGeometry(OW*1.28,OH*1.42), shadowMat); sh.rotation.x=-Math.PI/2; sh.position.set(0,-.25,OH*.06); held.add(sh);
+  held.traverse(o=>o.layers.set(1));
+}
+const io=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const settleBack=t=>{ const c=.9; return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2); };   // a little past, then back
+// Where the picture ends up: as big as fits; the picture and the words below it centred as one block
+// (sideways: the picture on the left, the words on the right).
+function comeUp(ms){
+  const W=stage.clientWidth, H=stage.clientHeight, side=W>H*1.2;
+  const vt=Math.tan(THREE.MathUtils.degToRad(camera.fov/2)), ht=vt*camera.aspect;
+  let d,cx,cy;
+  if(side){ d=Math.max(OW/(.42*2*ht), OH/(.85*2*vt)); cx=-.5; cy=0; }
+  else { const PAD=26, GAPPX=14, panelH=ending.offsetHeight, words=panelH-PAD;
+    d=OW/(.92*2*ht); let hpx=OH/(2*vt*d)*H;
+    if(hpx+GAPPX+words>H-24){ hpx=Math.max(80,H-24-GAPPX-words); d=OH/((hpx/H)*2*vt); }
+    const y0=Math.max(12,(H-(hpx+GAPPX+words))/2);
+    ending.style.bottom=Math.max(0,H-(y0+hpx+GAPPX-PAD)-panelH)+'px';
+    ending.style.background='none';   // the table has faded to the page colour, so the words need no backing
+    cx=0; cy=1-2*(y0+hpx/2)/H; }
+  ray.setFromCamera({x:cx,y:cy},camera); const fwd=new THREE.Vector3(); camera.getWorldDirection(fwd);
+  const to=camera.position.clone().add(ray.ray.direction.clone().multiplyScalar(d/ray.ray.direction.dot(fwd)));
+  tween(held.position,{x:to.x,y:to.y,z:to.z},ms,io);
+  tween(held.rotation,{x:TILT},ms,settleBack);
+  tween(veilMat,{opacity:1},ms); tween(shadowMat,{opacity:night()?.75:.4},ms);
+}
 function finish(){
-  setTimeout(()=>{
-    held=new THREE.Group(); held.position.set(0,MAT,BH/2); scene.add(held); held.updateMatrixWorld();
-    pieces.forEach(P=>held.attach(P.mesh));   // the 18 pieces now move as one card
-    const tilt=TILT, vt=Math.tan(THREE.MathUtils.degToRad(camera.fov/2)), ht=vt*camera.aspect;
-    // as big as fits in the space the words leave: above them on an upright phone, to their left sideways
-    const W=stage.clientWidth, H=stage.clientHeight, side=W>H*1.2, room=Math.max(.3,(H-250)/H);
-    const wF=side?.4:.92, hF=side?.85:room*.9, cx=side?-.5:0, cy=side?0:1-room;
-    const d=Math.max(BW/(wF*2*ht), BH/(hF*2*vt));
-    ray.setFromCamera({x:cx,y:cy},camera); const fwd=new THREE.Vector3(); camera.getWorldDirection(fwd);
-    const to=camera.position.clone().add(ray.ray.direction.clone().multiplyScalar(d/ray.ray.direction.dot(fwd)));
-    const io=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
-    tween(held.position,{y:MAT+0.6},420,null,()=>{             // first it lifts out of the tray...
-      tween(held.position,{x:to.x,y:to.y,z:to.z},1150,io);       // ...then comes up to you
-      tween(held.rotation,{x:tilt},1150,io); });
-    chime();
-  },300);
-  setTimeout(()=>{ stat.hidden=true;
-    ending=document.createElement('div'); ending.className='end'+(stage.clientWidth>stage.clientHeight*1.2?' side':'');
-    ending.innerHTML=`<div class="who">${esc(WHO)} wrote</div><div class="ans">${esc(ANSWER)}</div>
-      <button class="btn btn-amber" id="sendback">${esc(REPLY)}</button><button class="btn btn-plain" id="again">Play another</button>`;
-    stage.appendChild(ending);
-    ending.querySelector('#again').onclick=()=>parent.postMessage({type:'again'},'*');
-    ending.querySelector('#sendback').onclick=()=>parent.postMessage({type:'reply'},'*');
-  },1900);
+  makePanel();
+  pieces.forEach(P=>{ const k=Math.floor(P.i/C)+P.i%C;   // the wave: corner to corner
+    later(250+k*90,()=>{ if(P.i%C===0||Math.floor(P.i/C)===0) tone(WAVE[k],.55,.07);
+      tween(P.mesh.position,{y:MAT+.26},150,null,()=>tween(P.mesh.position,{y:MAT},260,t=>1-Math.pow(1-t,2))); }); });
+  const go=250+(R+C-2)*90+460;
+  later(go,()=>{ gather();                                                   // the frame
+    tween(whole.top,{opacity:1},700); tween(whole.sm,{opacity:1},700,null,()=>pieces.forEach(P=>P.mesh.visible=false));
+    tween(held.position,{y:.35},380,null,()=>{ comeUp(1300); later(250,chime); }); });
+  later(go+380+1300+200,showWords);
 }
 
 addEventListener('resize',()=>{ fit(); });
@@ -331,13 +395,12 @@ fit(); requestAnimationFrame(frame);
 function start(d){
   WHO=d.who||''; ANSWER=String(d.answer||''); LABEL=d.label||''; REPLY=d.reply||REPLY;
   document.getElementById('q').textContent=d.q||'';
-  if(ending){ ending.remove(); ending=null; }
   if(cardMat){ cardMat.map.dispose(); cardMat.dispose(); }
   cardMat=new THREE.MeshStandardMaterial({map:cardTexture(), roughness:.78});
   build(); if(msg.isConnected) msg.remove();
 }
 addEventListener('message',e=>{ if(e.source!==parent) return; const d=e.data||{};
-  if(d.theme) document.body.dataset.theme=d.theme;
+  if(d.theme) setTheme(d.theme);
   if(d.type==='sound') SOUND=!!d.on;
   if(d.type==='init'){ SOUND=d.sound!==false; start(d); } });
 parent.postMessage({type:'ready'},'*');
