@@ -40,6 +40,12 @@
   body[data-theme=night] .end.side{background:linear-gradient(90deg, rgba(27,24,54,0) 0, rgba(27,24,54,.95) 18%, #1B1836 100%);}
   body[data-theme=night] .end .who{color:#B3ADCF;}
   body[data-theme=night] .btn-plain{color:#F2B35B;}
+  /* r42: the arrows that show there are more pieces in the strip (and scroll it when tapped) */
+  .more{position:absolute; z-index:3; width:48px; height:48px; margin-top:-24px; border-radius:50%; border:0; padding:0; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; background:rgba(252,247,238,.94); color:#241F3E; box-shadow:0 3px 10px rgba(40,20,0,.4);}
+  .more[hidden]{display:none;}
+  .more.r{right:6px;} .more.l{left:6px;} .more.l svg{transform:scaleX(-1);}
+  body[data-theme=night] .more{background:rgba(27,24,54,.92); color:#F3E8D2;}
   @keyframes fadein{from{opacity:0} to{opacity:1}}
   @keyframes rise{from{opacity:0; transform:translateY(14px)} to{opacity:1; transform:none}}
 </style>
@@ -49,7 +55,8 @@
   <div class="head">
     <div class="q" id="q"></div>
   </div>
-  <div class="stage" id="stage"><div class="msg" id="msg">Setting the table...</div><div class="stat" id="stat" hidden></div></div>
+  <div class="stage" id="stage"><div class="msg" id="msg">Setting the table...</div><div class="stat" id="stat" hidden></div>
+    <button class="more l" id="moreL" aria-label="Earlier pieces" hidden><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="more r" id="moreR" aria-label="More pieces" hidden><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
 </div>
 <script type="module">
 /* The Puzzle game (r39, 2026-12-01). Lance: "add the version we've been working on", i.e. the 3D jigsaw
@@ -202,7 +209,7 @@ function build(){
     const xs=pts.map(q=>q[0]), zs=pts.map(q=>q[1]);
     const P={mesh, tx:cx, tz:cz, set:false, base:0, pts, i:r*C+c, ink:inkIn(r,c), x0:Math.min(...xs), x1:Math.max(...xs), z0:Math.min(...zs), z1:Math.max(...zs)}; mesh.userData.P=P; pieces.push(P);
   }
-  shuffleStrip(); layoutStrip(true); dirty=true;
+  shuffleStrip(); layoutStrip(true); dirty=true; later(900,nudge);
 }
 
 /* ---- r40 (Lance 12/1, on his phone: "Doesn't work well on the phone. Kinda too small. Look into how other phone
@@ -218,7 +225,8 @@ let strip=[], scroll=0, stripRows=2, stripZ0=OUT.z1+.15+SLOTZ/2, halfX=3.4, view
 const ray=new THREE.Raycaster();
 function groundAt(nx,ny,y){ ray.setFromCamera({x:nx,y:ny},camera); const pl=new THREE.Plane(new THREE.Vector3(0,1,0),-(y||0)); return ray.ray.intersectPlane(pl,new THREE.Vector3()); }
 function fit(){
-  const w=stage.clientWidth, h=stage.clientHeight; renderer.setSize(w,h,false); camera.aspect=w/h;
+  const w=stage.clientWidth, h=stage.clientHeight; if(!w||!h) return; renderer.setSize(w,h,false); camera.aspect=w/h;
+  if(held){ camera.updateProjectionMatrix(); dirty=true; return; }   // mid-ending: just keep the shape true
   // Start close and back off just until the tray's near corners are on screen and there is room for at least
   // one row of pieces under it (on an upright phone the width decides; turned sideways, the height does).
   const edge=new THREE.Vector3(BW/2+GAP+RIM, RIMH, BH+GAP+RIM); let dist=4;
@@ -238,7 +246,28 @@ function maxScroll(){ return Math.max(0, stripCols()*SLOTX+.16-2*halfX); }
 function slotPos(i){ const col=Math.floor(i/stripRows), row=i%stripRows, spare=Math.max(0,2*halfX-.16-stripCols()*SLOTX)/2;
   return [-halfX+.08+spare+SLOTX/2+col*SLOTX-scroll, stripZ0+row*SLOTZ]; }
 function layoutStrip(now){ scroll=Math.min(Math.max(scroll,0),maxScroll());
-  strip.forEach((P,i)=>{ const [x,z]=slotPos(i); if(now){ P.mesh.position.set(x,0,z); P.mesh.rotation.set(0,0,0); } else tween(P.mesh.position,{x,z,y:0},240); }); dirty=true; }
+  strip.forEach((P,i)=>{ const [x,z]=slotPos(i); if(now){ P.mesh.position.set(x,0,z); P.mesh.rotation.set(0,0,0); } else tween(P.mesh.position,{x,z,y:0},240); }); dirty=true; arrows(); }
+function placeStrip(){ strip.forEach((P,i)=>{ const [x,z]=slotPos(i); P.mesh.position.x=x; P.mesh.position.z=z; }); dirty=true; arrows(); }
+/* r42 (Lance 12/13, on the strip: "they should be able to see that there's other puzzle pieces so they know to
+   scroll to the right"). Three cues: round arrows at the strip's ends whenever there is more that way (tap one to
+   scroll a screenful); a one-time nudge when a puzzle starts (the strip slides a little left and back); and, as
+   before, the next piece cut off at the edge. */
+const moreL=document.getElementById('moreL'), moreR=document.getElementById('moreR'), SCR={s:0};
+function arrows(){
+  const on=!ending&&!drag&&strip.length>0, ms=maxScroll();
+  moreR.hidden=!(on&&scroll<ms-.02); moreL.hidden=!(on&&scroll>.02);
+  if(!on) return;
+  const zMid=stripZ0+(Math.min(stripRows,strip.length)-1)*SLOTZ/2, v=new THREE.Vector3(0,0,zMid).project(camera);
+  moreL.style.top=moreR.style.top=((1-v.y)/2*stage.clientHeight)+'px';
+}
+function stopScrollAnim(){ for(let i=tweens.length-1;i>=0;i--) if(tweens[i].obj===SCR) tweens.splice(i,1); }
+function scrollTo(target,ms,ease,done){ stopScrollAnim(); SCR.s=scroll;
+  tween(SCR,{s:Math.min(Math.max(target,0),maxScroll())},ms,ease,done,()=>{ if(drag||swipe){ stopScrollAnim(); return; } scroll=SCR.s; placeStrip(); }); }
+const page=()=>Math.max(SLOTX,2*halfX-SLOTX);
+moreR.onclick=()=>{ tock(150); scrollTo(scroll+page(),420); };
+moreL.onclick=()=>{ tock(150); scrollTo(scroll-page(),420); };
+function nudge(){ if(drag||swipe||ending||scroll>0||maxScroll()<=0) return;
+  scrollTo(Math.min(1.1,maxScroll()),480,t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,()=>later(140,()=>scrollTo(0,620))); }
 // Shuffled so that no piece sits just left of the piece that follows it on the card (Lance 12/1: "make sure the
 // solution isn't easy"); each piece carries only a letter or two, so the answer can't be read off the strip.
 function shuffleStrip(){ const a=pieces.slice();
@@ -249,11 +278,12 @@ function shuffleStrip(){ const a=pieces.slice();
 /* ---- tiny tween helper; the scene only redraws while something moves ---- */
 const tweens=[], timers=[];
 const later=(ms,fn)=>timers.push(setTimeout(fn,reduce?Math.min(ms,150):ms));
-function tween(obj,to,ms,ease,done){ const from={}; for(const k in to) from[k]=obj[k]; for(let i=tweens.length-1;i>=0;i--) if(tweens[i].obj===obj) tweens.splice(i,1);
-  tweens.push({obj,from,to,t0:performance.now(),ms:reduce?Math.min(ms,120):ms,ease:ease||(t=>1-Math.pow(1-t,3)),done}); }
+function tween(obj,to,ms,ease,done,upd){ const from={}; for(const k in to) from[k]=obj[k]; for(let i=tweens.length-1;i>=0;i--) if(tweens[i].obj===obj) tweens.splice(i,1);
+  tweens.push({obj,from,to,t0:performance.now(),ms:reduce?Math.min(ms,120):ms,ease:ease||(t=>1-Math.pow(1-t,3)),done,upd}); }
 function frame(now){
-  for(let i=tweens.length-1;i>=0;i--){ const w=tweens[i], t=Math.min(1,(now-w.t0)/w.ms), e=w.ease(t);
-    for(const k in w.to) w.obj[k]=w.from[k]+(w.to[k]-w.from[k])*e; dirty=true; if(t>=1){ tweens.splice(i,1); w.done&&w.done(); } }
+  for(let i=tweens.length-1;i>=0;i--){ const w=tweens[i]; if(!w) continue; const t=Math.min(1,(now-w.t0)/w.ms), e=w.ease(t);
+    for(const k in w.to) w.obj[k]=w.from[k]+(w.to[k]-w.from[k])*e; dirty=true; w.upd&&w.upd();
+    if(t>=1){ const j=tweens.indexOf(w); if(j>=0) tweens.splice(j,1); w.done&&w.done(); } }
   if(drag&&cur){ // the held piece glides to just above the fingertip and follows it, leaning into the way it moves
     const m=drag.mesh, k=reduce?0:1; grab.x+=(0-grab.x)*.3; grab.z+=(-FLOAT-grab.z)*.3;
     m.position.x=THREE.MathUtils.clamp(cur.x+grab.x,-halfX+.3,halfX-.3); m.position.z=THREE.MathUtils.clamp(cur.z+grab.z,OUT.z0,viewZ1-.3);
@@ -273,7 +303,7 @@ function frame(now){
 let drag=null, pend=null, swipe=null, cur=null, last=null, grab=new THREE.Vector3(), vel=new THREE.Vector3();
 function ndc(e){ const r=renderer.domElement.getBoundingClientRect(); return {x:((e.clientX-r.left)/r.width)*2-1, y:-((e.clientY-r.top)/r.height)*2+1}; }
 renderer.domElement.addEventListener('pointerdown',e=>{
-  if(drag||swipe||ending) return; const n=ndc(e); ray.setFromCamera(n,camera);
+  if(drag||swipe||ending) return; stopScrollAnim(); const n=ndc(e); ray.setFromCamera(n,camera);
   const hit=ray.intersectObjects(strip.map(P=>P.mesh))[0], g=groundAt(n.x,n.y,0);
   // a little extra reach, so a piece is easy to catch even between its knobs
   let P=hit?hit.object.userData.P:null;
@@ -290,13 +320,12 @@ renderer.domElement.addEventListener('pointermove',e=>{
     if(Math.abs(dx)>Math.abs(dy)*1.1 && pend.g && pend.g.z>OUT.z1) swipe={x0:pend.x, s0:scroll, per:2*halfX/stage.clientWidth};
     else if(pend.P) pickUp(pend.P,e);
     pend=null; }
-  if(swipe){ scroll=Math.min(Math.max(swipe.s0-(e.clientX-swipe.x0)*swipe.per,0),maxScroll());
-    strip.forEach((P,i)=>{ const [x,z]=slotPos(i); P.mesh.position.x=x; P.mesh.position.z=z; }); dirty=true; return; }
+  if(swipe){ scroll=Math.min(Math.max(swipe.s0-(e.clientX-swipe.x0)*swipe.per,0),maxScroll()); placeStrip(); return; }
   if(!drag) return; const n=ndc(e), at=groundAt(n.x,n.y,LIFT+T); if(!at) return;
   vel.x+=(at.x-last.x)*8; vel.z+=(at.z-last.z)*8; last.copy(at); cur=at; dirty=true;
 });
 function drop(){
-  if(!drag) return; const P=drag, m=P.mesh; drag=null; cur=null; moves++;
+  if(!drag) return; const P=drag, m=P.mesh; drag=null; cur=null; moves++; arrows();
   tween(m.rotation,{x:0,y:0,z:0},180);
   if(Math.hypot(m.position.x-P.tx, m.position.z-P.tz)<SNAP){
     P.set=true; tween(m.position,{x:P.tx,z:P.tz,y:MAT},200,null,()=>{ tock(140);
@@ -387,6 +416,11 @@ function finish(){
   later(go+380+1300+200,showWords);
 }
 
+/* r42 (2026-12-13). Lance's iPhone screenshot: the tray and pieces looked stretched tall ("looks warped"). Cause:
+   fit() only ran on the window's resize event, but the puzzle's space also changes WITHOUT one (the question wraps
+   to two lines once it is filled in, fonts arrive, the phone's toolbars slide away inside the app's frame), so the
+   3D picture kept its first shape and the browser stretched it. Now any change in the space's size refits. */
+new ResizeObserver(()=>fit()).observe(stage);
 addEventListener('resize',()=>{ fit(); });
 await document.fonts.load('600 40px Caveat').catch(()=>{}); await document.fonts.load('700 14px "Atkinson Hyperlegible"').catch(()=>{});
 sideMat=new THREE.MeshStandardMaterial({color:0xC9B894, roughness:.92});
