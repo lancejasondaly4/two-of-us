@@ -558,18 +558,18 @@ const STORIES = [
 ];
 
 /* ===================== AGE TIERS ===================== */
-/* Each person picks their own tier. Their interview uses that tier's 10 questions.
+/* Each person picks their own tier. Their interview uses that tier's 15 questions (r47: back from 10, Lance: "15 questions total", now that each game gets its own answers).
    r37 (Lance 12/1, "cut the crossword to 10"): each tier went from 15 to 10, the fixed "getting to know you"
    set answered once (the crossword and quiz both use it). Cut: the ones with only a few likely
    answers (season, holiday, subject) and the near-repeats (music beside dance or song, a second food).
    The cut questions stay defined in the banks, so links already sent with 15 answers still open and play. */
 const TIERS = {
   kid:  {name:"Kid",  note:"12 and under", btn:"12 or under",
-    q:['k_food','k_animal','k_game','k_friend','k_color','k_dream','k_movie','k_silly','k_place','k_talent']},
+    q:['k_subject','k_food','k_animal','k_game','k_friend','k_color','k_dream','k_movie','k_season','k_silly','k_afterschool','k_holiday','k_snack','k_place','k_talent']},
   teen: {name:"Teen", note:"13 to 17", btn:"13 to 17",
-    q:['t_hobby','t_trip','t_show','t_proud','t_future','t_sport','t_funny','t_rolemodel','t_song','t_secret']},
+    q:['t_subject','t_music','t_hobby','t_food','t_trip','t_holiday','t_show','t_proud','t_future','t_sport','t_funny','t_season','t_rolemodel','t_song','t_secret']},
   adult:{name:"Adult",note:"18 and up", btn:"18 or over",
-    q:['job','flavor','pet','car','hobby','dance','nickname','game','hometown','chore']},
+    q:['job','season','flavor','pet','car','music','hobby','school','holiday','dance','nickname','game','food','hometown','chore']},
 };
 const qById=id=>QUESTIONS.find(q=>q.id===id);
 const sById=id=>STORIES.find(s=>s.id===id);
@@ -665,8 +665,9 @@ const freshState=()=>({screen:'home', people:{}, iv:null, qi:0, si:0, pack:null,
    the App Store reviewer, who has nobody to send them a link. Nothing goes anywhere.
    In sample mode there is no "Tell Ruth about you" (she isn't real) and no keepsake;
    both become "Tell someone about you", a fresh start. */
-const SAMPLE={n:'Ruth', a:{job:'Paper route', flavor:'Butter pecan', pet:'Biscuit', car:'Studebaker',
-  hobby:'Quilting', dance:'Jitterbug', nickname:'Peanut', game:'Kick the can', hometown:'Dubuque', chore:'Laundry'},   // r37: the adult 10
+const SAMPLE={n:'Ruth', a:{job:'Paper route', season:'Autumn', flavor:'Butter pecan', pet:'Biscuit', car:'Studebaker',
+  music:'Big band', hobby:'Quilting', school:'Geography', holiday:'Fourth of July', dance:'Jitterbug', nickname:'Peanut',
+  game:'Kick the can', food:'Pot roast', hometown:'Dubuque', chore:'Laundry'},   // r47: the adult 15 again
   s:{rel_family1:'The winter my father drove six hours through a blizzard to get us home for Christmas.',
      rel_family2:"What's something you've always wanted to try?"}};
 function startSample(){
@@ -810,6 +811,30 @@ const XW_MAXLEN=18;
 function wordAnswers(id){const a=getAns(id);
   return QUESTIONS.map(q=>{const raw=(a[q.id]||'').trim(); return {q, a:raw, word:gridWord(raw)};})
     .filter(x=>x.word.length>=2 && x.word.length<=XW_MAXLEN);}
+/* r47 (Lance 12/13): "for each game to have unique fun. like no repeats with the games. if they play all three,
+   then they'll get three surprises", then "puzzle should be 1; and 15 questions total". So every answer belongs to
+   exactly ONE game. Worked out from the answers alone (same on both phones, nothing new in the link, old links too):
+   - Puzzle: 1, the answer that looks best handwritten on the card (a phrase first, 6 to 16 characters).
+   - Crossword: up to 8, single words first (they cross best); at least 5 or none (it needs 5 to make a grid),
+     and it leaves the quiz at least 3 when answers are short.
+   - Quiz: everything else (6 from a full 15). Its wrong choices come from each question's own list, so it never
+     shows another game's answer.
+   15 answers -> 1 / 8 / 6. An old 10-answer link -> 1 / 6 / 3. */
+function gameSplit(p){
+  const a=getAns(p), txt=q=>String(a[q.id]||'').trim(), ans=QUESTIONS.filter(q=>txt(q));
+  const look=q=>{ const t=txt(q), n=t.length; return (/\s/.test(t)?100:0)+(n>=6&&n<=16?50:0)+Math.min(n,16); };
+  const pz=ans.length? ans.reduce((b,q)=>look(q)>look(b)?q:b) : null;
+  const rest=ans.filter(q=>q!==pz);
+  const fits=rest.filter(q=>{ const w=gridWord(txt(q)); return w.length>=3&&w.length<=XW_MAXLEN; })
+    .sort((x,y)=>(/\s/.test(txt(x))?1:0)-(/\s/.test(txt(y))?1:0));   // stable: single words first, then question order
+  let n=Math.min(fits.length, 8, Math.max(5, rest.length-3)); if(n<5) n=0;
+  const xw=new Set(fits.slice(0,n));
+  return {puzzle:pz?[pz]:[], crossword:rest.filter(q=>xw.has(q)), quiz:rest.filter(q=>!xw.has(q))};
+}
+const xwAnswers=p=>{ const ids=new Set(gameSplit(p).crossword.map(q=>q.id)); return wordAnswers(p).filter(x=>ids.has(x.q.id)); };
+// Which games this person has finished, in memory only. "All answers" waits until every game they can play is done.
+const markPlayed=id=>{ (S.played||(S.played={}))[id]=true; };
+const allPlayed=p=>GAMES.filter(g=>g.kind==='game'&&g.canPlay(p)).every(g=>S.played&&S.played[g.id]);
 
 /* ===================== CROSSWORD ENGINE =====================
    Greedy criss-cross of the person's single-word answers, scored to stay compact
@@ -939,13 +964,13 @@ function buildCrossword(entries, opts){
 const GAMES = [
   { id:'crossword',  name:'Crossword',                    featured:true, kind:'game',
     blurb:'',
-    canPlay:p=>wordAnswers(p).length>=5,             render:scrCrossword,  reset:()=>{ XW=null; } },
+    canPlay:p=>xwAnswers(p).length>=5,               render:scrCrossword,  reset:()=>{ XW=null; } },
   { id:'puzzle',     name:'Puzzle',                       kind:'game',
     blurb:'',
-    canPlay:p=>answeredCount(p)>=1 && hasGL(),       render:scrPuzzle,     reset:()=>{ PZ=null; } },
+    canPlay:p=>gameSplit(p).puzzle.length>0 && hasGL(), render:scrPuzzle,     reset:()=>{ PZ=null; } },
   { id:'quiz',       name:'Quiz',                         kind:'game',
     blurb:'',
-    canPlay:p=>answeredCount(p)>=3,                  render:scrQuiz,       reset:()=>{ QZ=null; } },
+    canPlay:p=>gameSplit(p).quiz.length>=2,          render:scrQuiz,       reset:()=>{ QZ=null; } },
   { id:'storyview',  name:'Stories',                      kind:'stories',
     blurb:'',
     canPlay:p=>STORIES.some(s=>getStories(p)[s.id]), render:scrStoryView,  reset:()=>{} },
@@ -1284,10 +1309,10 @@ function scrThemMenu(){
     <div class="modecard"><div class="stack">${gameButtons('them','teal')}</div></div>
     <div class="stack" style="margin-top:20px">
       <button class="btn-amber" id="reply">${esc(replyLabel(them))}</button>
-      <button class="btn-ghost" id="done">All answers</button></div>`;
+      ${allPlayed('them')?'<button class="btn-ghost" id="done">All answers</button>':''}</div>`;
   wireGames();
   document.getElementById('reply').onclick=()=>S.sample?makeYourOwn():go('reply_intro');
-  document.getElementById('done').onclick=()=>go('done');
+  const dn=document.getElementById('done'); if(dn) dn.onclick=()=>go('done');
 }
 
 function showReveal(p,q,a,total,found){
@@ -1298,13 +1323,12 @@ function showReveal(p,q,a,total,found){
 }
 
 /* ---------- QUIZ ----------
-   The RECALL half of the arc. Played cold this is a 1-in-4 coin flip, but played
-   after the crossword it is the real thing: a test of whether you were actually
-   paying attention to them. Hence the score, and the "listening" framing. */
+   Since r47 it has its OWN answers (gameSplit), so it is a guess, then the real answer: a discovery,
+   not the recall test it was when every game used the same answers. */
 let QZ=null;
 function scrQuiz(){
   const p=S.game.target;
-  if(!QZ||QZ.for!==p){QZ={for:p,list:QUESTIONS.filter(q=>getAns(p)[q.id]),i:0,score:0,picked:null,options:null,missed:new Set(),view:null};}
+  if(!QZ||QZ.for!==p){QZ={for:p,list:gameSplit(p).quiz,i:0,score:0,picked:null,options:null,missed:new Set(),view:null};}
   if(QZ.view==='ask') return quizAsk(p);
   if(QZ.i>=QZ.list.length)return quizDone(p);
   const q=QZ.list[QZ.i], correct=getAns(p)[q.id];
@@ -1334,6 +1358,7 @@ function quizPick(opt,correct,q,p){
   document.getElementById('qnext').style.visibility='visible';
 }
 function quizDone(p){
+  markPlayed('quiz');
   const n=QZ.list.length, s=QZ.score, name=esc(getName(p));
   // Never a failing grade. A low score is a reason to talk to them, not a telling-off.
   const lead = s===n ? 'You got them all.' : `Ask ${name} about the rest.`;
@@ -1376,12 +1401,11 @@ function pzSend(msg){ const f=document.getElementById('pzframe'); if(f&&f.conten
 function pzInit(){
   const p=PZ.for, nm=getName(p), q=PZ.bag[PZ.i%PZ.bag.length];
   pzSend({type:'init', who:nm, q:pzAsk(q,nm), label:q.label, answer:getAns(p)[q.id], sound:SOUND_ON, theme:theme(),
-    reply:replyLabel(nm), note:S.note||'', noteHint:noteHint(nm)});
+    reply:replyLabel(nm), note:S.note||'', noteHint:noteHint(nm), again:'Other games'});
 }
 function scrPuzzle(){
   const p=S.game.target;
-  if(!PZ||PZ.for!==p){ const bag=QUESTIONS.filter(q=>getAns(p)[q.id]); for(let i=bag.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [bag[i],bag[j]]=[bag[j],bag[i]]; }
-    PZ={for:p, bag, i:0}; }
+  if(!PZ||PZ.for!==p) PZ={for:p, bag:gameSplit(p).puzzle, i:0};   // r47: the puzzle has ONE answer of its own
   app.innerHTML=`<div class="xwd pzw">
     <div class="xwd-top"><button class="xwd-link" id="back">&lsaquo; Games</button><span class="xwd-who">${esc(getName(p))}</span>${soundBtnHTML()}</div>
     <iframe id="pzframe" class="pz-frame" src="puzzle.html" title="Puzzle"></iframe></div>`;
@@ -1393,7 +1417,8 @@ window.addEventListener('message',e=>{
   const f=document.getElementById('pzframe'); if(!f||e.source!==f.contentWindow||!PZ) return;
   const t=e.data&&e.data.type;
   if(t==='ready') pzInit();
-  else if(t==='again'){ PZ.i++; pzInit(); }
+  else if(t==='done') markPlayed('puzzle');
+  else if(t==='again'){ const p=PZ.for; PZ=null; resetGames(); gameBack(p); }   // r47: "Other games" (one answer, nothing to play again)
   else if(t==='note') S.note=String(e.data.text||'').slice(0,300);
   else if(t==='reply'){ PZ=null; resetGames(); if(S.sample) makeYourOwn(); else go('remote_start'); }   // r44: the note was on the ending, so straight to their answers
 });
@@ -1600,7 +1625,7 @@ function scrCrossword(){
   const p=S.game.target;
   if(!XW||XW.for!==p){
     // Phones get a puzzle packed 12 squares wide (layout D); computers keep the squarer grid.
-    const data=buildCrossword(wordAnswers(p).map(x=>({word:x.word, q:x.q})), xwIsPhone()?{maxW:12}:null);
+    const data=buildCrossword(xwAnswers(p).map(x=>({word:x.word, q:x.q})), xwIsPhone()?{maxW:12}:null);
     const order=[...data.placed].filter(pl=>pl.dir==='A').sort((a,b)=>a.num-b.num)
       .concat([...data.placed].filter(pl=>pl.dir==='D').sort((a,b)=>a.num-b.num));
     XW={for:p, data, order, entry:new Map(), sel:null, solved:new Set(), just:[]};
@@ -1958,15 +1983,15 @@ function renderCrosswordDock(p){
   // r33 (Lance: "delete the you got it thing"): a solved word no longer shows its follow-up
   // question here; the follow-ups live on the quiz's "Things to ask" page now.
   const talk='';
-  const quizGame=GAMES.find(g2=>g2.id==='quiz'), canQuiz=done&&quizGame&&quizGame.canPlay(p);
-  const total=d.placed.length, finishFresh=done&&!XW.finished;
+  const quizGame=GAMES.find(g2=>g2.id==='quiz'), canQuiz=done&&quizGame&&quizGame.canPlay(p)&&!(S.played&&S.played.quiz);
+  const total=d.placed.length, finishFresh=done&&!XW.finished; if(done) markPlayed('crossword');
   const dock = done
     ? `<div class="xwd-finish">
          <div class="xwd-big">You know ${esc(nm)}.</div>
          <div class="xwd-count">You found all <b id="xwcnt">${finishFresh&&!reduce?0:total}</b> answers.</div>
          ${noteBoxHTML(nm)}
          ${canQuiz?`<button class="btn-amber" id="toquiz">Take the quiz</button>`:''}
-         <div class="xwd-finrow"><button class="xwd-link" id="savepic">Save the puzzle</button><button class="xwd-link" id="keep">All answers</button></div>
+         <div class="xwd-finrow"><button class="xwd-link" id="savepic">Save the puzzle</button>${allPlayed(p)?'<button class="xwd-link" id="keep">All answers</button>':''}</div>
        </div>`
     : `${talk}
        <div class="xwd-hintrow"><button class="xwd-link" id="xwhint">Show a letter</button></div>
@@ -1992,7 +2017,7 @@ function renderCrosswordDock(p){
   if(done){
     wireNote();
     document.getElementById('savepic').onclick=()=>exportCrossword(p);
-    document.getElementById('keep').onclick=()=>{ xwUnbindKeys(); XW=null; go('done'); };
+    const kp=document.getElementById('keep'); if(kp) kp.onclick=()=>{ xwUnbindKeys(); XW=null; go('done'); };
     const tq=document.getElementById('toquiz');
     if(tq) tq.onclick=()=>{ xwUnbindKeys(); XW=null; QZ=null; S.game={type:'quiz',target:p}; go('quiz'); };
     xwUnbindKeys();
@@ -2055,13 +2080,13 @@ function renderCrossword(p){
   // The arc's handoff: discovery is spent, so the finish points at the RECALL game
   // rather than at a menu. Offered only if the quiz can actually run for this person.
   const quizGame=GAMES.find(g=>g.id==='quiz');
-  const canQuiz=done && quizGame && quizGame.canPlay(p);
+  const canQuiz=done && quizGame && quizGame.canPlay(p) && !(S.played&&S.played.quiz);
   const foot = done
     ? `<div class="xw-foot" style="flex-direction:column; gap:12px">
          ${noteBoxHTML(getName(p))}
          ${canQuiz?`<button class="btn-amber" id="toquiz">Take the quiz</button>`:''}
          <button class="btn-ghost" id="savepic">Save the puzzle</button>
-         <button class="btn-ghost" id="keep">All answers</button>
+         ${allPlayed(p)?'<button class="btn-ghost" id="keep">All answers</button>':''}
          <div style="display:flex; gap:18px; justify-content:center; flex-wrap:wrap; margin-top:2px">
            <button class="xw-back" id="back">Back to games</button></div></div>`
     : `<div class="xw-foot"><button class="xw-hint" id="xwhint">Show a letter</button><button class="xw-back" id="back">Back to games</button></div>`;
@@ -2090,7 +2115,7 @@ function renderCrossword(p){
   if(done){
     wireNote();
     document.getElementById('savepic').onclick=()=>exportCrossword(p);
-    document.getElementById('keep').onclick=()=>{ xwUnbindKeys(); XW=null; go('done'); };
+    const kp=document.getElementById('keep'); if(kp) kp.onclick=()=>{ xwUnbindKeys(); XW=null; go('done'); };
     const tq=document.getElementById('toquiz');
     if(tq) tq.onclick=()=>{ xwUnbindKeys(); XW=null; QZ=null; S.game={type:'quiz',target:p}; go('quiz'); };
     document.getElementById('back').onclick=()=>{ xwUnbindKeys(); XW=null; resetGames(); gameBack(p); };
@@ -2177,7 +2202,7 @@ function scrReplyIntro(){
       <button class="btn-ghost" id="skip">Not now</button></div>`;
   const box=document.getElementById('note'); box.oninput=()=>{ S.note=box.value; };
   document.getElementById('go').onclick=()=>{ S.note=box.value; go('remote_start'); };
-  document.getElementById('skip').onclick=()=>go('done');
+  document.getElementById('skip').onclick=()=>gameBack('them');   // r47: back to the games, not "All answers" (that would give away unplayed games)
 }
 
 /* ---------- DONE / KEEPSAKE ---------- */

@@ -81,12 +81,12 @@
    "Old Wood Floor" textures (CC0) are bundled in lib/ and tex/ so it works offline.
    Messages in:  {type:'init', who, q, label, answer, reply, sound, theme}  (again for each new answer)
                  {type:'sound', on}  {type:'theme', theme}
-   Messages out: {type:'ready'}  {type:'again'}  {type:'reply'}  {type:'note', text} (r44)
+   Messages out: {type:'ready'}  {type:'again'}  {type:'reply'}  {type:'note', text} (r44)  {type:'done'} (r47)
    Every rule from the mockup holds: the answer is never readable before it is solved, sounds are low,
    the camera never moves, and the finished card lifts up to face you. */
 import * as THREE from './lib/three.module.min.js';
 
-let ANSWER='', WHO='', LABEL='', REPLY='Send one back', SOUND=true, NOTE='', NOTEHINT='';
+let ANSWER='', WHO='', LABEL='', REPLY='Send one back', SOUND=true, NOTE='', NOTEHINT='', AGAIN='Play another';
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const C=6, R=3, PW=1, PH=1.24, BW=C*PW, BH=R*PH, TAB=0.24*Math.min(PW,PH), T=0.09, LIFT=0.4, MAT=0.05;   // LIFT: how high a held piece floats (Lance 12/1: 0.9 lifted "too high")
 const TEX=n=>`./tex/old_wood_floor_${n}_1k.jpg`;
@@ -383,7 +383,7 @@ function makePanel(){
     <div class="nbox"><label for="note">Leave a comment</label>
       <textarea id="note" rows="2" maxlength="300" spellcheck="true" placeholder="I had no idea!">${esc(NOTE)}</textarea>
       ${NOTEHINT?`<div class="nhint">${esc(NOTEHINT)}</div>`:''}</div>
-    <button class="btn btn-amber" id="sendback">${esc(REPLY)}</button><button class="btn btn-plain" id="again">Play another</button>`;
+    <button class="btn btn-amber" id="sendback">${esc(REPLY)}</button><button class="btn btn-plain" id="again">${esc(AGAIN)}</button>`;
   stage.appendChild(ending);
   const nb=ending.querySelector('#note'); nb.oninput=()=>{ NOTE=nb.value; parent.postMessage({type:'note',text:nb.value},'*'); };
   ending.querySelector('#again').onclick=()=>parent.postMessage({type:'again'},'*');
@@ -429,7 +429,7 @@ function comeUp(ms){
   tween(veilMat,{opacity:1},ms); tween(shadowMat,{opacity:night()?.75:.4},ms);
 }
 function finish(){
-  makePanel();
+  makePanel(); parent.postMessage({type:'done'},'*');   // r47: the app counts the game as played
   pieces.forEach(P=>{ const k=Math.floor(P.i/C)+P.i%C;   // the wave: corner to corner
     later(250+k*90,()=>{ if(P.i%C===0||Math.floor(P.i/C)===0) tone(WAVE[k],.55,.07);
       tween(P.mesh.position,{y:MAT+.26},150,null,()=>tween(P.mesh.position,{y:MAT},260,t=>1-Math.pow(1-t,2))); }); });
@@ -451,7 +451,7 @@ sideMat=new THREE.MeshStandardMaterial({color:0xC9B894, roughness:.92});
 fit(); requestAnimationFrame(frame);
 // The app hands over the answer; each new one (Play another) starts a fresh puzzle.
 function start(d){
-  WHO=d.who||''; ANSWER=String(d.answer||''); LABEL=d.label||''; REPLY=d.reply||REPLY; NOTE=d.note||''; NOTEHINT=d.noteHint||'';
+  WHO=d.who||''; ANSWER=String(d.answer||''); LABEL=d.label||''; REPLY=d.reply||REPLY; NOTE=d.note||''; NOTEHINT=d.noteHint||''; AGAIN=d.again||AGAIN;
   document.getElementById('q').textContent=d.q||'';
   if(cardMat){ cardMat.map.dispose(); cardMat.dispose(); }
   cardMat=new THREE.MeshStandardMaterial({map:cardTexture(), roughness:.78});
