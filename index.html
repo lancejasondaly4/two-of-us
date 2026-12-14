@@ -294,8 +294,12 @@
   .welcome-r .start{min-height:72px; border-radius:99px; font-size:1.35rem; margin-top:16px;}
   .welcome-r .quiet{background:none; border:0; color:var(--accent); min-height:52px; font-size:1.1rem; box-shadow:none;}
   /* r42: the note that rides inside a reply ("Send one back"), and how it shows when it arrives */
-  .note-in{width:100%; min-height:96px; border:1.5px solid var(--line); border-radius:14px; padding:12px 14px; font:1.15rem/1.4 var(--body);
-    color:inherit; background:var(--card, #fff); resize:vertical;}
+  .note-box{display:flex; flex-direction:column; gap:6px; text-align:left; width:100%;}
+  .note-box label{font-weight:700; font-size:1.05rem;}
+  .note-box label span, .note-hint{font-weight:400; color:var(--muted); font-size:.95rem;}
+  body[data-theme=night] .note-box label span, body[data-theme=night] .note-hint{color:#B3ADCF;}
+  .note-in{width:100%; min-height:72px; border:1.5px solid var(--line); border-radius:14px; padding:12px 14px; font:1.15rem/1.4 var(--body);
+    color:inherit; background:var(--card, #fff); resize:none;}
   .note-card{border-left:4px solid var(--amber); background:var(--card, #fff); border-radius:12px; padding:12px 16px; box-shadow:0 2px 10px rgba(36,31,62,.08); text-align:left;}
   .note-card .who{font-size:1rem; font-weight:700; color:var(--accent); margin-bottom:4px;}
   .note-card .txt{font-size:1.3rem; line-height:1.4; white-space:pre-wrap; overflow-wrap:anywhere;}
@@ -659,8 +663,8 @@ const freshState=()=>({screen:'home', people:{}, iv:null, qi:0, si:0, pack:null,
 /* TRY A SAMPLE (r26). A made-up grandmother, Ruth, so anyone can play the games without
    a second person: a new user curious what they'd be sending, Lance testing alone, and
    the App Store reviewer, who has nobody to send them a link. Nothing goes anywhere.
-   In sample mode there is no "Make one for Ruth" (she isn't real) and no keepsake;
-   both become "Make your own", a fresh start. */
+   In sample mode there is no "Tell Ruth about you" (she isn't real) and no keepsake;
+   both become "Tell someone about you", a fresh start. */
 const SAMPLE={n:'Ruth', a:{job:'Paper route', flavor:'Butter pecan', pet:'Biscuit', car:'Studebaker',
   hobby:'Quilting', dance:'Jitterbug', nickname:'Peanut', game:'Kick the can', hometown:'Dubuque', chore:'Laundry'},   // r37: the adult 10
   s:{rel_family1:'The winter my father drove six hours through a blizzard to get us home for Christmas.',
@@ -672,6 +676,15 @@ function startSample(){
 }
 // Leave the sample (or anything else) and make your own puzzle from scratch.
 function makeYourOwn(){ location.hash=''; S=freshState(); resetGames(); go('remote_start'); }
+/* r44 (Lance 12/13): "someone needs to comment immediately if they want. and make one is such bad language".
+   So every game's ending carries the note box (one note, S.note, shared by all of them and prefilled on each),
+   and the reply button says what it does: "Tell Ruth about you". The note still travels only in the reply link. */
+const replyLabel=nm=>S.sample?'Tell someone about you':`Tell ${nm} about you`;
+const noteHint=nm=>S.sample?'This is a sample, so the note goes nowhere.':`${nm} gets it with your answers.`;
+function noteBoxHTML(nm){ return `<div class="note-box"><label for="note">A note for ${esc(nm)} <span>(if you like)</span></label>
+  <textarea id="note" class="note-in" rows="2" maxlength="300" spellcheck="true" placeholder="I had no idea!">${esc(S.note||'')}</textarea>
+  <div class="note-hint">${esc(noteHint(nm))}</div></div>`; }
+function wireNote(){ const b=document.getElementById('note'); if(b) b.oninput=()=>{ S.note=b.value; }; }
 const getName=id=>(S.people[id]&&S.people[id].name)||'A friend';
 // The name as typed, for refilling a field when someone comes back to it (blank if it was the default).
 const typedName=(id,dflt)=>{ const n=S.people[id]&&S.people[id].name; return n&&n!==dflt?n:''; };
@@ -1270,7 +1283,7 @@ function scrThemMenu(){
       <h2>${esc(them)}</h2></div>
     <div class="modecard"><div class="stack">${gameButtons('them','teal')}</div></div>
     <div class="stack" style="margin-top:20px">
-      <button class="btn-amber" id="reply">${S.sample?'Make your own':`Make one for ${esc(them)}`}</button>
+      <button class="btn-amber" id="reply">${esc(replyLabel(them))}</button>
       <button class="btn-ghost" id="done">All answers</button></div>`;
   wireGames();
   document.getElementById('reply').onclick=()=>S.sample?makeYourOwn():go('reply_intro');
@@ -1327,8 +1340,12 @@ function quizDone(p){
   app.innerHTML=`<div class="card center stack" style="margin-top:20px">
       <h2>${s} of ${n}</h2>
       <p class="lead">${lead}</p>
+      ${noteBoxHTML(getName(p))}
       <button class="btn-amber" id="ask">Things to ask ${name}</button>
+      <button class="btn-ghost" id="reply">${esc(replyLabel(getName(p)))}</button>
       <button class="btn-ghost" id="back">Back to games</button></div>`;
+  wireNote();
+  document.getElementById('reply').onclick=()=>{ QZ=null; resetGames(); if(S.sample) makeYourOwn(); else go('remote_start'); };
   document.getElementById('ask').onclick=()=>{ QZ.view='ask'; render(); window.scrollTo(0,0); };
   document.getElementById('back').onclick=()=>{ QZ=null; resetGames(); gameBack(p); };
 }
@@ -1359,7 +1376,7 @@ function pzSend(msg){ const f=document.getElementById('pzframe'); if(f&&f.conten
 function pzInit(){
   const p=PZ.for, nm=getName(p), q=PZ.bag[PZ.i%PZ.bag.length];
   pzSend({type:'init', who:nm, q:pzAsk(q,nm), label:q.label, answer:getAns(p)[q.id], sound:SOUND_ON, theme:theme(),
-    reply:S.sample?'Make your own':`Make one for ${nm}`});
+    reply:replyLabel(nm), note:S.note||'', noteHint:noteHint(nm)});
 }
 function scrPuzzle(){
   const p=S.game.target;
@@ -1377,7 +1394,8 @@ window.addEventListener('message',e=>{
   const t=e.data&&e.data.type;
   if(t==='ready') pzInit();
   else if(t==='again'){ PZ.i++; pzInit(); }
-  else if(t==='reply'){ PZ=null; resetGames(); if(S.sample) makeYourOwn(); else go('reply_intro'); }
+  else if(t==='note') S.note=String(e.data.text||'').slice(0,300);
+  else if(t==='reply'){ PZ=null; resetGames(); if(S.sample) makeYourOwn(); else go('remote_start'); }   // r44: the note was on the ending, so straight to their answers
 });
 
 /* MEMORY MATCH was here until r38. Lance 12/1: "delete the match thing completely. just the crossword,
@@ -1946,6 +1964,7 @@ function renderCrosswordDock(p){
     ? `<div class="xwd-finish">
          <div class="xwd-big">You know ${esc(nm)}.</div>
          <div class="xwd-count">You found all <b id="xwcnt">${finishFresh&&!reduce?0:total}</b> answers.</div>
+         ${noteBoxHTML(nm)}
          ${canQuiz?`<button class="btn-amber" id="toquiz">Take the quiz</button>`:''}
          <div class="xwd-finrow"><button class="xwd-link" id="savepic">Save the puzzle</button><button class="xwd-link" id="keep">All answers</button></div>
        </div>`
@@ -1971,6 +1990,7 @@ function renderCrosswordDock(p){
   board.onscroll=()=>{ XW.boardTop=board.scrollTop; };
   document.getElementById('back').onclick=()=>{ xwUnbindKeys(); XW=null; fxClear(); resetGames(); gameBack(p); };
   if(done){
+    wireNote();
     document.getElementById('savepic').onclick=()=>exportCrossword(p);
     document.getElementById('keep').onclick=()=>{ xwUnbindKeys(); XW=null; go('done'); };
     const tq=document.getElementById('toquiz');
@@ -2038,6 +2058,7 @@ function renderCrossword(p){
   const canQuiz=done && quizGame && quizGame.canPlay(p);
   const foot = done
     ? `<div class="xw-foot" style="flex-direction:column; gap:12px">
+         ${noteBoxHTML(getName(p))}
          ${canQuiz?`<button class="btn-amber" id="toquiz">Take the quiz</button>`:''}
          <button class="btn-ghost" id="savepic">Save the puzzle</button>
          <button class="btn-ghost" id="keep">All answers</button>
@@ -2067,6 +2088,7 @@ function renderCrossword(p){
       gridEl.style.width=(grow*N)+'px'; gridEl.style.setProperty('--cs', grow+'px');
       gridEl.parentElement.style.width=(grow*N)+'px'; } }   // keep the grid TRACK in sync so the board re-centers correctly
   if(done){
+    wireNote();
     document.getElementById('savepic').onclick=()=>exportCrossword(p);
     document.getElementById('keep').onclick=()=>{ xwUnbindKeys(); XW=null; go('done'); };
     const tq=document.getElementById('toquiz');
@@ -2147,7 +2169,7 @@ function scrReplyIntro(){
   app.innerHTML=`
     <div class="center" style="margin-top:24px"></div>
     <div class="card center stack">
-      <h2>Make one for ${esc(them)}</h2>
+      <h2>${esc(replyLabel(them))}</h2>
       <label for="note" style="display:block;text-align:left;font-weight:700;font-size:1.1rem;margin-top:6px">A note for ${esc(them)} <span style="font-weight:400;color:var(--muted)">(if you like)</span></label>
       <textarea id="note" class="note-in" maxlength="300" spellcheck="true" placeholder="I had no idea!">${esc(S.note||'')}</textarea>
       <p class="hint" style="margin:-4px 0 0;text-align:left">${esc(them)} sees it when your game opens.</p>
@@ -2188,7 +2210,7 @@ function scrDone(){
   const slots=presentSlots();
   let controls;
   if(S.sample){
-    controls=`<button class="btn-amber" id="ownk">Make your own</button>`;
+    controls=`<button class="btn-amber" id="ownk">${replyLabel('')}</button>`;
   } else if(slots.length<2){
     controls=`<p class="hint center" style="margin:0">You can save a copy once they send one back.</p>`;
   } else if(S.people['them']&&S.people['them'].consent){

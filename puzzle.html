@@ -32,6 +32,19 @@
   .end .who{color:var(--muted); font-size:1.05rem; margin-top:4px;}
   .end .ans{font-family:var(--display); font-weight:600; font-size:2.1rem; line-height:1.08; margin:4px 16px 16px; animation:rise .7s .1s cubic-bezier(.2,.8,.2,1) both;}
   .end .note{font-size:.9rem; color:var(--muted); margin-top:6px; min-height:1.2em;}
+  /* r44: the note for the person who sent the game, right on the ending */
+  .end .nbox{width:min(100%,440px); display:flex; flex-direction:column; gap:5px; text-align:left; margin:0 0 14px;}
+  .end .nbox label{font-weight:700; font-size:1.02rem;} .end .nbox label span, .end .nhint{font-weight:400; color:var(--muted); font-size:.92rem;}
+  .end textarea{width:100%; min-height:68px; resize:none; border:1.5px solid #D9CDB8; border-radius:14px; padding:10px 12px; font:1.1rem/1.35 var(--body);
+    color:var(--ink); background:#FFFDF8; touch-action:auto;}
+  body[data-theme=night] .end textarea{background:#26224A; border-color:#4A4475; color:#F3E8D2;}
+  body[data-theme=night] .end .nbox label span, body[data-theme=night] .end .nhint{color:#B3ADCF;}
+  /* sideways the panel is short: tighter, centred while it fits, scrolls (never cut off) when it doesn't */
+  .end.side{justify-content:flex-start; overflow-y:auto; scrollbar-width:none; padding-top:10px; padding-bottom:10px;}
+  .end.side::-webkit-scrollbar{display:none;} .end .btn{white-space:nowrap;}
+  .end.side > :first-child{margin-top:auto;} .end.side > :last-child{margin-bottom:auto;}
+  .end.side .ans{font-size:1.6rem; margin:2px 8px 8px;} .end.side .nbox{margin-bottom:8px; gap:3px;}
+  .end.side textarea{min-height:50px; padding:7px 10px;} .end.side .btn{padding:10px 18px;} .end.side .btn-plain{padding:6px 14px;}
   .msg{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#fff; font-size:1.1rem; text-align:center; padding:20px;}
   body[data-theme=night]{background:#1B1836;}
   body[data-theme=night] .head{background:#1B1836; color:#F3E8D2; box-shadow:0 6px 14px rgba(0,0,0,.3);}
@@ -68,12 +81,12 @@
    "Old Wood Floor" textures (CC0) are bundled in lib/ and tex/ so it works offline.
    Messages in:  {type:'init', who, q, label, answer, reply, sound, theme}  (again for each new answer)
                  {type:'sound', on}  {type:'theme', theme}
-   Messages out: {type:'ready'}  {type:'again'}  {type:'reply'}
+   Messages out: {type:'ready'}  {type:'again'}  {type:'reply'}  {type:'note', text} (r44)
    Every rule from the mockup holds: the answer is never readable before it is solved, sounds are low,
    the camera never moves, and the finished card lifts up to face you. */
 import * as THREE from './lib/three.module.min.js';
 
-let ANSWER='', WHO='', LABEL='', REPLY='Send one back', SOUND=true;
+let ANSWER='', WHO='', LABEL='', REPLY='Send one back', SOUND=true, NOTE='', NOTEHINT='';
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const C=6, R=3, PW=1, PH=1.24, BW=C*PW, BH=R*PH, TAB=0.24*Math.min(PW,PH), T=0.09, LIFT=0.4, MAT=0.05;   // LIFT: how high a held piece floats (Lance 12/1: 0.9 lifted "too high")
 const TEX=n=>`./tex/old_wood_floor_${n}_1k.jpg`;
@@ -360,8 +373,12 @@ function clearEnding(){
 function makePanel(){
   ending=document.createElement('div'); ending.className='end pre'+(stage.clientWidth>stage.clientHeight*1.2?' side':'');
   ending.innerHTML=`<div class="who">${esc(WHO)} wrote</div><div class="ans">${esc(ANSWER)}</div>
+    <div class="nbox"><label for="note">A note for ${esc(WHO)} <span>(if you like)</span></label>
+      <textarea id="note" rows="2" maxlength="300" spellcheck="true" placeholder="I had no idea!">${esc(NOTE)}</textarea>
+      ${NOTEHINT?`<div class="nhint">${esc(NOTEHINT)}</div>`:''}</div>
     <button class="btn btn-amber" id="sendback">${esc(REPLY)}</button><button class="btn btn-plain" id="again">Play another</button>`;
   stage.appendChild(ending);
+  const nb=ending.querySelector('#note'); nb.oninput=()=>{ NOTE=nb.value; parent.postMessage({type:'note',text:nb.value},'*'); };
   ending.querySelector('#again').onclick=()=>parent.postMessage({type:'again'},'*');
   ending.querySelector('#sendback').onclick=()=>parent.postMessage({type:'reply'},'*');
 }
@@ -427,7 +444,7 @@ sideMat=new THREE.MeshStandardMaterial({color:0xC9B894, roughness:.92});
 fit(); requestAnimationFrame(frame);
 // The app hands over the answer; each new one (Play another) starts a fresh puzzle.
 function start(d){
-  WHO=d.who||''; ANSWER=String(d.answer||''); LABEL=d.label||''; REPLY=d.reply||REPLY;
+  WHO=d.who||''; ANSWER=String(d.answer||''); LABEL=d.label||''; REPLY=d.reply||REPLY; NOTE=d.note||''; NOTEHINT=d.noteHint||'';
   document.getElementById('q').textContent=d.q||'';
   if(cardMat){ cardMat.map.dispose(); cardMat.dispose(); }
   cardMat=new THREE.MeshStandardMaterial({map:cardTexture(), roughness:.78});
@@ -442,7 +459,8 @@ parent.postMessage({type:'ready'},'*');
 if(location.hash&&parent===window) start({who:'Ruth',q:"What was Ruth's first job?",label:'First job',answer:'Blueberry raker'});
 if(location.hash==='#half'){ pieces.forEach((P,i)=>{ if((i+Math.floor(i/C))%2===0){ P.set=true; placed++; strip.splice(strip.indexOf(P),1); P.mesh.position.set(P.tx,MAT,P.tz); } }); layoutStrip(true); }
 if(location.hash==='#done'){ pieces.forEach(P=>{ P.set=true; P.mesh.position.set(P.tx,MAT,P.tz); }); strip=[]; placed=R*C; dirty=true; finish(); }
-window.__jz={get list(){return pieces;}, get strip(){return strip;}, get scroll(){return scroll;}, maxScroll, camera, THREE, scene};   // testing only
+window.__jz={get list(){return pieces;}, get strip(){return strip;}, get scroll(){return scroll;}, maxScroll, camera, THREE, scene,
+  solve(){ pieces.forEach(P=>{ P.set=true; P.mesh.position.set(P.tx,MAT,P.tz); }); strip=[]; placed=R*C; dirty=true; finish(); arrows(); }};   // testing only
 </script>
 </body>
 </html>
