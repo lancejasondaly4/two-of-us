@@ -1,6 +1,6 @@
 {
-  "name": "Porch Puzzler",
-  "short_name": "Porch Puzzler",
+  "name": "Whozzle",
+  "short_name": "Whozzle",
   "description": "A crossword made from your answers, for family, friends or co-workers.",
   "id": "/",
   "start_url": "./",
