@@ -293,6 +293,12 @@
   .welcome-r .lead{margin:0;}
   .welcome-r .start{min-height:72px; border-radius:99px; font-size:1.35rem; margin-top:16px;}
   .welcome-r .quiet{background:none; border:0; color:var(--accent); min-height:52px; font-size:1.1rem; box-shadow:none;}
+  /* r42: the note that rides inside a reply ("Send one back"), and how it shows when it arrives */
+  .note-in{width:100%; min-height:96px; border:1.5px solid var(--line); border-radius:14px; padding:12px 14px; font:1.15rem/1.4 var(--body);
+    color:inherit; background:var(--card, #fff); resize:vertical;}
+  .note-card{border-left:4px solid var(--amber); background:var(--card, #fff); border-radius:12px; padding:12px 16px; box-shadow:0 2px 10px rgba(36,31,62,.08); text-align:left;}
+  .note-card .who{font-size:1rem; font-weight:700; color:var(--accent); margin-bottom:4px;}
+  .note-card .txt{font-size:1.3rem; line-height:1.4; white-space:pre-wrap; overflow-wrap:anywhere;}
   /* phone crossword in Night and Day */
   body[data-theme] .xwd{background:var(--bg); background-color:var(--linen);}
   body[data-theme] .xw-grid{background:transparent; border-color:transparent; box-shadow:none;}
@@ -757,15 +763,17 @@ function b64u(str){ return btoa(unescape(encodeURIComponent(str))).replace(/\+/g
 function unb64u(s){ return decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/')))); }
 function makeLink(){
   const me=S.people['me']||{};
-  // header: my name, what I call them, circle, keepsake consent | my answers | their name | their answers (a reply echoes them back)
-  const recs=[[clean(getName('me')),clean(me.toName||''),me.circle||'',S.outConsent?'1':'0'].join(US), packPerson(getAns('me'),getStories('me'))];
+  // header: my name, what I call them, circle, keepsake consent, my note (r42) | my answers | their name | their answers (a reply echoes them back)
+  const head=[clean(getName('me')),clean(me.toName||''),me.circle||'',S.outConsent?'1':'0'];
+  if(S.people['them']&&S.note&&S.note.trim()) head.push(clean(S.note.trim()));
+  const recs=[head.join(US), packPerson(getAns('me'),getStories('me'))];
   if(S.people['them']) recs.push(clean(getName('them')), packPerson(getAns('them'),getStories('them')));
   return location.origin+location.pathname+'#p='+b64u(recs.join(RS));
 }
 function decShort(s){
   try{ const r=unb64u(s).split(RS), h=(r[0]||'').split(US), mine=unpackPerson(r[1]);
     const o={n:h[0]||'', a:mine.a, s:mine.s, c:h[3]==='1'?1:0};
-    if(h[1]) o.t=h[1]; if(h[2]) o.g=h[2];
+    if(h[1]) o.t=h[1]; if(h[2]) o.g=h[2]; if(h[4]) o.m=h[4];
     if(r.length>=4){ const th=unpackPerson(r[3]); o.o={n:r[2]||'', a:th.a, s:th.s}; }
     return (Object.keys(o.a).length||Object.keys(o.s).length)?o:null;
   }catch(e){ return null; }
@@ -997,7 +1005,7 @@ function scrHome(){
   const incoming=readIncoming();
   if(incoming){
     S.people['them']={name:incoming.n||'A friend', answers:incoming.a||{}, stories:incoming.s||{},
-      consent:incoming.c?true:false, circle:incoming.g||null, callsMe:incoming.t||null};
+      consent:incoming.c?true:false, circle:incoming.g||null, callsMe:incoming.t||null, note:incoming.m||null};
     if(incoming.o){ S.people['me']={name:incoming.o.n||'Me', answers:incoming.o.a||{}, stories:incoming.o.s||{}}; } // my own data echoed back to me
     return scrReceived();
   }
@@ -1228,6 +1236,7 @@ function scrReceived(){
   // with no name, and local play, fall back.
   const callsMe=S.people['them']&&S.people['them'].callsMe;
   const pillText=S.sample?'Sample':callsMe?`For ${esc(callsMe)}`:'For you';
+  const note=!S.sample&&S.people['them']&&S.people['them'].note;   // r42: a note sent back with a reply
   // r22 (design research): the first screen says who made this and offers ONE big Start,
   // which goes straight into the crossword (the discovery game). The menu is one tap away.
   const xw=GAMES.find(g=>g.id==='crossword'), n=answeredCount('them');
@@ -1236,6 +1245,7 @@ function scrReceived(){
     <div class="welcome-r">
       <div class="for">${pillText}</div>
       <h1>${esc(them)} made you ${canXw?"a crossword":"a game"}.</h1>
+      ${note?`<div class="note-card"><div class="who">${esc(them)} wrote</div><div class="txt">${esc(note)}</div></div>`:''}
       <button class="btn-teal start" id="play">Start</button>
       <button class="quiet" id="allgames">Other games</button></div>`;
   document.getElementById('play').onclick=()=>{ if(canXw){ resetGames(); S.game={type:'crossword',target:'them'}; go('crossword'); } else go('themmenu'); };
@@ -2127,15 +2137,24 @@ function scrStoryView(){
 }
 
 /* ---------- REPLY ---------- */
+/* r42 (Lance 12/13: "allow someone to comment on whatever game after the conclusion, and allow the person who
+   sent the original game to see the comment", then "Inside Send one back"). Every game's "Send one back" lands
+   here, so one optional note box covers them all. The note lives in memory (S.note) and travels only inside the
+   reply link (makeLink, header field 5); the original sender sees it on the first screen when they open the reply.
+   No server, so a note only arrives with a reply. */
 function scrReplyIntro(){
   const them=getName('them');
   app.innerHTML=`
     <div class="center" style="margin-top:24px"></div>
     <div class="card center stack">
-      <h2>Make one for ${them}</h2>
+      <h2>Make one for ${esc(them)}</h2>
+      <label for="note" style="display:block;text-align:left;font-weight:700;font-size:1.1rem;margin-top:6px">A note for ${esc(them)} <span style="font-weight:400;color:var(--muted)">(if you like)</span></label>
+      <textarea id="note" class="note-in" maxlength="300" spellcheck="true" placeholder="I had no idea!">${esc(S.note||'')}</textarea>
+      <p class="hint" style="margin:-4px 0 0;text-align:left">${esc(them)} sees it when your game opens.</p>
       <button class="btn-teal" id="go">Start</button>
       <button class="btn-ghost" id="skip">Not now</button></div>`;
-  document.getElementById('go').onclick=()=>go('remote_start');
+  const box=document.getElementById('note'); box.oninput=()=>{ S.note=box.value; };
+  document.getElementById('go').onclick=()=>{ S.note=box.value; go('remote_start'); };
   document.getElementById('skip').onclick=()=>go('done');
 }
 
