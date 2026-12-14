@@ -234,7 +234,7 @@ function build(){
    random turning are gone. ---- */
 const TILT=THREE.MathUtils.degToRad(14), SLOTX=PW+2*TAB+0.06, SLOTZ=PH+2*TAB+0.05, FLOAT=0.95, SNAP=0.42;
 const IN={x0:-BW/2-GAP, x1:BW/2+GAP, z0:-GAP, z1:BH+GAP}, OUT={x0:IN.x0-RIM, x1:IN.x1+RIM, z0:IN.z0-RIM, z1:IN.z1+RIM};
-let strip=[], scroll=0, stripRows=2, stripZ0=OUT.z1+.15+SLOTZ/2, halfX=3.4, viewZ1=10;
+let strip=[], scroll=0, stripRows=2, stripZ0=OUT.z1+.15+SLOTZ/2, halfX=3.4, viewZ1=10, SS=1, SX=SLOTX, SZ=SLOTZ;   // SS: size of a waiting piece (r46)
 const ray=new THREE.Raycaster();
 function groundAt(nx,ny,y){ ray.setFromCamera({x:nx,y:ny},camera); const pl=new THREE.Plane(new THREE.Vector3(0,1,0),-(y||0)); return ray.ray.intersectPlane(pl,new THREE.Vector3()); }
 function fit(){
@@ -250,16 +250,23 @@ function fit(){
     dist*=1.015;
   }
   const bl=groundAt(-1,-1,0); halfX=Math.abs(bl.x); viewZ1=bl.z;   // the bottom of the view is its narrowest part
-  stripRows=Math.max(1,Math.min(4,Math.floor((viewZ1-.45-(OUT.z1+.15))/SLOTZ)));
-  stripZ0=OUT.z1+.15+SLOTZ/2; layoutStrip(true); dirty=true;
+  /* r46 (Lance 12/13, iPhone screenshot: "A lot of empty space on the bottom"): two full-size rows left most of a
+     third row's worth of bare wood. When one more row fits with the waiting pieces a little smaller (not below 78%),
+     use it; a piece grows back to full size the moment it is picked up. */
+  const room=viewZ1-.45-(OUT.z1+.15), full=Math.floor(room/SLOTZ);
+  stripRows=Math.max(1,Math.min(4,full)); SS=1;
+  if(full<4){ const more=full+1, ss=room/(more*SLOTZ); if(ss>=.78){ stripRows=more; SS=Math.min(1,ss); } }
+  SX=SLOTX*SS; SZ=SLOTZ*SS;
+  stripZ0=OUT.z1+.15+SZ/2; layoutStrip(true); dirty=true;
 }
 // Strip slots fill top to bottom, then left to right; when everything fits, the strip is centred.
 function stripCols(){ return Math.ceil(strip.length/stripRows); }
-function maxScroll(){ return Math.max(0, stripCols()*SLOTX+.16-2*halfX); }
-function slotPos(i){ const col=Math.floor(i/stripRows), row=i%stripRows, spare=Math.max(0,2*halfX-.16-stripCols()*SLOTX)/2;
-  return [-halfX+.08+spare+SLOTX/2+col*SLOTX-scroll, stripZ0+row*SLOTZ]; }
+function maxScroll(){ return Math.max(0, stripCols()*SX+.16-2*halfX); }
+function slotPos(i){ const col=Math.floor(i/stripRows), row=i%stripRows, spare=Math.max(0,2*halfX-.16-stripCols()*SX)/2;
+  return [-halfX+.08+spare+SX/2+col*SX-scroll, stripZ0+row*SZ]; }
 function layoutStrip(now){ scroll=Math.min(Math.max(scroll,0),maxScroll());
-  strip.forEach((P,i)=>{ const [x,z]=slotPos(i); if(now){ P.mesh.position.set(x,0,z); P.mesh.rotation.set(0,0,0); } else tween(P.mesh.position,{x,z,y:0},240); }); dirty=true; arrows(); }
+  strip.forEach((P,i)=>{ const [x,z]=slotPos(i); if(now){ P.mesh.position.set(x,0,z); P.mesh.rotation.set(0,0,0); P.mesh.scale.setScalar(SS); }
+    else { tween(P.mesh.position,{x,z,y:0},240); if(P.mesh.scale.x!==SS) tween(P.mesh.scale,{x:SS,y:SS,z:SS},240); } }); dirty=true; arrows(); }
 function placeStrip(){ strip.forEach((P,i)=>{ const [x,z]=slotPos(i); P.mesh.position.x=x; P.mesh.position.z=z; }); dirty=true; arrows(); }
 /* r42 (Lance 12/13, on the strip: "they should be able to see that there's other puzzle pieces so they know to
    scroll to the right"). Three cues: round arrows at the strip's ends whenever there is more that way (tap one to
@@ -270,13 +277,13 @@ function arrows(){
   const on=!ending&&!drag&&strip.length>0, ms=maxScroll();
   moreR.hidden=!(on&&scroll<ms-.02); moreL.hidden=!(on&&scroll>.02);
   if(!on) return;
-  const zMid=stripZ0+(Math.min(stripRows,strip.length)-1)*SLOTZ/2, v=new THREE.Vector3(0,0,zMid).project(camera);
+  const zMid=stripZ0+(Math.min(stripRows,strip.length)-1)*SZ/2, v=new THREE.Vector3(0,0,zMid).project(camera);
   moreL.style.top=moreR.style.top=((1-v.y)/2*stage.clientHeight)+'px';
 }
 function stopScrollAnim(){ for(let i=tweens.length-1;i>=0;i--) if(tweens[i].obj===SCR) tweens.splice(i,1); }
 function scrollTo(target,ms,ease,done){ stopScrollAnim(); SCR.s=scroll;
   tween(SCR,{s:Math.min(Math.max(target,0),maxScroll())},ms,ease,done,()=>{ if(drag||swipe){ stopScrollAnim(); return; } scroll=SCR.s; placeStrip(); }); }
-const page=()=>Math.max(SLOTX,2*halfX-SLOTX);
+const page=()=>Math.max(SX,2*halfX-SX);
 moreR.onclick=()=>{ tock(150); scrollTo(scroll+page(),420); };
 moreL.onclick=()=>{ tock(150); scrollTo(scroll-page(),420); };
 function nudge(){ if(drag||swipe||ending||scroll>0||maxScroll()<=0) return;
@@ -326,7 +333,7 @@ renderer.domElement.addEventListener('pointerdown',e=>{
 function pickUp(P,e){
   strip.splice(strip.indexOf(P),1); drag=P; const n=ndc(e), at=groundAt(n.x,n.y,LIFT+T), m=P.mesh;
   grab.set(m.position.x-at.x,0,m.position.z-at.z); cur=at; last=at.clone(); vel.set(0,0,0);
-  tween(m.position,{y:LIFT},170); tone(220,.06,.05); layoutStrip(false);   // the pieces left behind close up the gap
+  tween(m.position,{y:LIFT},170); if(m.scale.x!==1) tween(m.scale,{x:1,y:1,z:1},170); tone(220,.06,.05); layoutStrip(false);   // the pieces left behind close up the gap
 }
 renderer.domElement.addEventListener('pointermove',e=>{
   if(pend){ const dx=e.clientX-pend.x, dy=e.clientY-pend.y; if(Math.hypot(dx,dy)<8) return;
@@ -457,10 +464,10 @@ addEventListener('message',e=>{ if(e.source!==parent) return; const d=e.data||{}
 parent.postMessage({type:'ready'},'*');
 // testing only: #lift shows a piece held up, #done shows the finished card
 if(location.hash&&parent===window) start({who:'Ruth',q:"What was Ruth's first job?",label:'First job',answer:'Blueberry raker'});
-if(location.hash==='#half'){ pieces.forEach((P,i)=>{ if((i+Math.floor(i/C))%2===0){ P.set=true; placed++; strip.splice(strip.indexOf(P),1); P.mesh.position.set(P.tx,MAT,P.tz); } }); layoutStrip(true); }
-if(location.hash==='#done'){ pieces.forEach(P=>{ P.set=true; P.mesh.position.set(P.tx,MAT,P.tz); }); strip=[]; placed=R*C; dirty=true; finish(); }
-window.__jz={get list(){return pieces;}, get strip(){return strip;}, get scroll(){return scroll;}, maxScroll, camera, THREE, scene,
-  solve(){ pieces.forEach(P=>{ P.set=true; P.mesh.position.set(P.tx,MAT,P.tz); }); strip=[]; placed=R*C; dirty=true; finish(); arrows(); }};   // testing only
+if(location.hash==='#half'){ pieces.forEach((P,i)=>{ if((i+Math.floor(i/C))%2===0){ P.set=true; placed++; strip.splice(strip.indexOf(P),1); P.mesh.position.set(P.tx,MAT,P.tz); P.mesh.scale.setScalar(1); } }); layoutStrip(true); }
+if(location.hash==='#done'){ pieces.forEach(P=>{ P.set=true; P.mesh.position.set(P.tx,MAT,P.tz); P.mesh.scale.setScalar(1); }); strip=[]; placed=R*C; dirty=true; finish(); }
+window.__jz={get list(){return pieces;}, get drag(){return drag;}, get pend(){return pend;}, get swipe(){return swipe;}, get rows(){return stripRows;}, get SS(){return SS;}, get strip(){return strip;}, get scroll(){return scroll;}, maxScroll, camera, THREE, scene,
+  solve(){ pieces.forEach(P=>{ P.set=true; P.mesh.position.set(P.tx,MAT,P.tz); P.mesh.scale.setScalar(1); }); strip=[]; placed=R*C; dirty=true; finish(); arrows(); }};   // testing only
 </script>
 </body>
 </html>
