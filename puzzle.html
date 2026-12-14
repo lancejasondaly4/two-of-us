@@ -373,7 +373,7 @@ function clearEnding(){
 function makePanel(){
   ending=document.createElement('div'); ending.className='end pre'+(stage.clientWidth>stage.clientHeight*1.2?' side':'');
   ending.innerHTML=`<div class="who">${esc(WHO)} wrote</div><div class="ans">${esc(ANSWER)}</div>
-    <div class="nbox"><label for="note">A note for ${esc(WHO)} <span>(if you like)</span></label>
+    <div class="nbox"><label for="note">Leave a comment</label>
       <textarea id="note" rows="2" maxlength="300" spellcheck="true" placeholder="I had no idea!">${esc(NOTE)}</textarea>
       ${NOTEHINT?`<div class="nhint">${esc(NOTEHINT)}</div>`:''}</div>
     <button class="btn btn-amber" id="sendback">${esc(REPLY)}</button><button class="btn btn-plain" id="again">Play another</button>`;

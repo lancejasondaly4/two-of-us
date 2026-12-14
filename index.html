@@ -680,8 +680,8 @@ function makeYourOwn(){ location.hash=''; S=freshState(); resetGames(); go('remo
    So every game's ending carries the note box (one note, S.note, shared by all of them and prefilled on each),
    and the reply button says what it does: "Tell Ruth about you". The note still travels only in the reply link. */
 const replyLabel=nm=>S.sample?'Tell someone about you':`Tell ${nm} about you`;
-const noteHint=nm=>S.sample?'This is a sample, so the note goes nowhere.':`${nm} gets it with your answers.`;
-function noteBoxHTML(nm){ return `<div class="note-box"><label for="note">A note for ${esc(nm)} <span>(if you like)</span></label>
+const noteHint=nm=>S.sample?'This is a sample, so the comment goes nowhere.':`${nm} gets it with your answers.`;
+function noteBoxHTML(nm){ return `<div class="note-box"><label for="note">Leave a comment</label>
   <textarea id="note" class="note-in" rows="2" maxlength="300" spellcheck="true" placeholder="I had no idea!">${esc(S.note||'')}</textarea>
   <div class="note-hint">${esc(noteHint(nm))}</div></div>`; }
 function wireNote(){ const b=document.getElementById('note'); if(b) b.oninput=()=>{ S.note=b.value; }; }
@@ -2170,7 +2170,7 @@ function scrReplyIntro(){
     <div class="center" style="margin-top:24px"></div>
     <div class="card center stack">
       <h2>${esc(replyLabel(them))}</h2>
-      <label for="note" style="display:block;text-align:left;font-weight:700;font-size:1.1rem;margin-top:6px">A note for ${esc(them)} <span style="font-weight:400;color:var(--muted)">(if you like)</span></label>
+      <label for="note" style="display:block;text-align:left;font-weight:700;font-size:1.1rem;margin-top:6px">Leave a comment</label>
       <textarea id="note" class="note-in" maxlength="300" spellcheck="true" placeholder="I had no idea!">${esc(S.note||'')}</textarea>
       <p class="hint" style="margin:-4px 0 0;text-align:left">${esc(them)} sees it when your game opens.</p>
       <button class="btn-teal" id="go">Start</button>
